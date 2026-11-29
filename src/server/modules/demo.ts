@@ -85,9 +85,12 @@ export async function seedDemo(tx: Tx, orgId: string) {
     ["lena", "Иконки для раздела отчётов", "Отчёты", "done", 2, "", "low"],
     ["ilya", "Повторы вебхуков при сбоях", "Платформа", "todo", 3, "", "normal"],
   ];
+  let k = 0;
   for (const [who, title, project, status, points, link, priority] of dev) {
     const at = ago(status === "done" ? 2 * DAY : status === "todo" ? 300 : 90);
-    await tx.insert(tasks).values({ orgId, assigneeId: hid[who], title, project, status, points, link, priority, sprintId: title.startsWith("Тёмная") ? null : sprint.id, type: /Повторы|Регресс/.test(title) ? "bug" : /Экран|API/.test(title) ? "feature" : "task", createdBy: "Олег", createdAt: ago(3 * DAY), updatedAt: at, completedAt: status === "done" ? at : null });
+    // сроки по дням спринта, одна задача уже просрочена: календарю есть что показать
+    const dueAt = new Date(Date.now() + ((k++ * 5) % 13 - 2) * DAY * 60_000);
+    await tx.insert(tasks).values({ orgId, assigneeId: hid[who], title, project, status, points, link, priority, dueAt, sprintId: title.startsWith("Тёмная") ? null : sprint.id, type: /Повторы|Регресс/.test(title) ? "bug" : /Экран|API/.test(title) ? "feature" : "task", createdBy: "Олег", createdAt: ago(3 * DAY), updatedAt: at, completedAt: status === "done" ? at : null });
   }
 
   // Руководитель ИИ разбил задачу на части

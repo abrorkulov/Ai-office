@@ -11,7 +11,7 @@ import { ago, compact, longDay, money, when } from "@/shared/format";
 import { Button, Empty, Loading, Modal, Portrait } from "@/ui/kit";
 import { RunsChart } from "../app/charts";
 import { api } from "@/shared/api";
-import { useAction, useApprovals, useFeed, useMe, useOverview, useStaff, useTasks, type Approval, type Task } from "../app/data";
+import { useAction, useApprovals, useDeals, useFeed, useMe, useOverview, useStaff, useTasks, type Approval, type Task } from "../app/data";
 import { Minimap } from "../office/minimap";
 import { ApprovalCard } from "../tasks/approval";
 import { TaskDetail } from "../tasks/tasks";
@@ -43,7 +43,7 @@ export function TodayPage() {
           <div>
             <p className="text-[13px] text-white/55 first-letter:uppercase">{longDay(now)}</p>
             <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-[-0.03em]">{t(greeting(now.getHours()))}{me ? `, ${me.userName.split(" ")[0]}` : ""}</h1>
-            <p className="mt-2 text-[14px] text-white/70">{wait.length + review.length ? t("Ждут вас: {a} решений и {b} задач на проверке", { a: wait.length, b: review.length }) : t("Всё разобрано — команда работает сама")}</p>
+            <p className="mt-2 text-[14px] text-white/70">{wait.length + review.length ? t("Ждут вас — решений: {a}, на проверке: {b}", { a: wait.length, b: review.length }) : t("Всё разобрано — команда работает сама")}</p>
           </div>
           <div className="flex gap-2">
             <Link href="/app/approvals" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3.5 text-[13px] font-medium text-night shadow-sm transition hover:bg-white/90">{t("Разобрать входящие")}</Link>
@@ -84,6 +84,7 @@ export function TodayPage() {
 
           <Section title="Работа ИИ за две недели">{o ? <RunsChart data={o.days} height={170} /> : <Loading rows={2} />}</Section>
 
+          <StaleDeals />
           <Section title="Воронка" action={<Link href="/app/crm" className="text-[13px] font-medium text-brand hover:underline"><T>Клиенты</T></Link>}>
             {o ? <Funnel list={o.pipeline} /> : <Loading rows={2} />}
           </Section>
@@ -225,5 +226,36 @@ function Setup({ connections, agents, canAdmin }: { connections: number; agents:
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Сделки без движения больше недели: одной кнопкой поручить продавцу-ИИ следующий шаг. */
+function StaleDeals() {
+  const t = useT();
+  const deals = useDeals().data, staff = useStaff().data, me = useMe().data;
+  const [now] = useState(() => Date.now());
+  const seller = staff?.find((s) => s.kind === "ai" && s.department === "sales") ?? staff?.find((s) => s.kind === "ai");
+  const stale = (deals ?? []).filter((d) => d.stage !== "won" && d.stage !== "lost" && now - new Date(d.updatedAt).getTime() > 7 * 864e5).slice(0, 4);
+  const give = useAction((d: { title: string; contact: string; company: string; amount: number; currency: string }) => api.post("/tasks", {
+    assigneeId: seller!.id, start: true, priority: "high",
+    title: t("Сдвинуть сделку «{d}»", { d: d.title }),
+    brief: t("Сделка с {c} стоит больше недели. Посмотри историю клиента, предложи следующий шаг и подготовь письмо.", { c: d.company || d.contact }),
+  }), { done: "Поручено", refresh: ["tasks", "staff", "feed"] });
+  if (!stale.length) return null;
+  return (
+    <Section title="Зависшие сделки" count={stale.length}>
+      <ul className="stagger divide-y divide-line border-y border-line">
+        {stale.map((d) => (
+          <li key={d.id} className="flex items-center gap-3 py-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#fce7f3] text-[#be185d]"><Wallet size={15} /></span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14px] font-medium">{d.title}</p>
+              <p className="truncate text-[12.5px] text-ink-3">{d.company || d.contact} · {money(d.amount, d.currency)} · {t("без движения")} {ago(d.updatedAt)}</p>
+            </div>
+            {seller && me?.role !== "member" && <Button size="sm" busy={give.isPending} onClick={() => give.mutate(d)} title={seller.name}>{t("Поручить")} · {seller.name}</Button>}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }

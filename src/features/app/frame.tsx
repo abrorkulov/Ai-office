@@ -7,7 +7,7 @@ import { LayoutGroup, motion } from "motion/react";
 import { LangSwitch, useT, T } from "@/shared/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
-import { BarChart3, BookOpen, Building2, CheckCheck, ChevronsUpDown, CircleDollarSign, Code2, Contact, Inbox, LogOut, Menu as MenuIcon, Plus, Search, Settings, SquareCheckBig, Users, X } from "lucide-react";
+import { BarChart3, BookOpen, Building2, CalendarDays, CheckCheck, ChevronsUpDown, CircleDollarSign, Code2, Contact, Inbox, LogOut, Menu as MenuIcon, Plus, Search, Settings, SquareCheckBig, Users, X } from "lucide-react";
 import clsx from "clsx";
 import { api } from "@/shared/api";
 import { PRESENCE, type Presence } from "@/shared/catalog";
@@ -25,6 +25,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { href: "/app", label: "Сегодня", icon: Inbox, color: "#7c7cf2" },
     { href: "/app/approvals", label: "Решения", icon: CheckCheck, color: "#f59e0b", count: "pending" },
     { href: "/app/tasks", label: "Задачи", icon: SquareCheckBig, color: "#22c55e", count: "review" },
+    { href: "/app/calendar", label: "Календарь", icon: CalendarDays, color: "#0ea5e9" },
   ] },
   { title: "Офис", items: [
     { href: "/app/office", label: "3D-офис", icon: Building2, color: "#14b8a6" },
