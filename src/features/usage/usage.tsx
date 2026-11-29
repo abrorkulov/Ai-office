@@ -1,6 +1,6 @@
 "use client";
 
-import { T } from "@/shared/i18n";
+import { T, useT } from "@/shared/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -9,8 +9,8 @@ import clsx from "clsx";
 import { api, type Json } from "@/shared/api";
 import { compact, day, num } from "@/shared/format";
 import type { usage } from "@/server/modules/insights";
-import { Empty, Failed, Loading, PageHead, Portrait } from "@/ui/kit";
-import { useMe } from "../app/data";
+import { Button, Empty, Failed, Loading, PageHead, Portrait } from "@/ui/kit";
+import { useAction, useMe } from "../app/data";
 
 type Data = Json<Awaited<ReturnType<typeof usage>>>;
 const usd = (micros: number) => (micros / 1e6).toLocaleString("ru-RU", { style: "currency", currency: "USD", minimumFractionDigits: micros < 1e7 ? 2 : 0, maximumFractionDigits: 2 });
@@ -30,6 +30,7 @@ export function UsagePage() {
           {[7, 30, 90].map((n) => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)} className={clsx("tnum h-7 rounded px-2.5 text-[12.5px]", days === n ? "bg-ink text-white" : "text-ink-2 hover:bg-sunk")}>{n} дней</button>)}
         </div>
       </PageHead>
+      <Budget />
       {d && !d.priced && !me?.demo && (
         <p className="mb-5 rounded-md border border-line bg-page px-3.5 py-2.5 text-[13px] text-ink-2">
           <>Цены моделей не указаны, поэтому показаны только токены. <Link href="/app/settings?tab=models" className="font-medium text-ink underline underline-offset-2"><T>Указать цены</T></Link></>
@@ -123,5 +124,38 @@ function Daily({ data, days, cost }: { data: Data["byDay"]; days: number; cost: 
       <div className="mt-2 flex justify-between text-[11px] text-ink-3"><span>{day(list[0].k)}</span><span>{day(list.at(-1)!.k)}</span></div>
       {h && <div className="pointer-events-none absolute right-4 top-3 rounded-md bg-ink px-2.5 py-1.5 text-[12px] text-white">{day(h.k)} · {cost ? usd(h.v) : `${compact(h.v)} токенов`} · {h.runs} работ</div>}
     </div>
+  );
+}
+
+/** Месячный бюджет на ИИ: полоса расхода и поле лимита. При исчерпании новые работы не начинаются. */
+function Budget() {
+  const t = useT();
+  const q = useQuery({ queryKey: ["budget"], queryFn: () => api.get<{ capMicros: number | null; spentMicros: number }>("/org/budget") });
+  const [edit, setEdit] = useState<string | null>(null);
+  const save = useAction((usd: number | null) => api.put("/org/budget", { usd }), { done: () => setEdit(null), refresh: ["budget"] });
+  if (!q.data) return null;
+  const { capMicros: cap, spentMicros: spent } = q.data;
+  const share = cap ? Math.min(1, spent / cap) : 0;
+  return (
+    <section className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-line bg-panel px-4 py-3.5">
+      <div className="min-w-48 flex-1">
+        <p className="flex items-baseline justify-between text-[13px]"><span className="font-medium">{t("Бюджет на месяц")}</span><span className="tnum text-ink-3">{usd(spent)}{cap ? ` / ${usd(cap)}` : ""}</span></p>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunk">{cap ? <div className={clsx("h-full rounded-full transition-[width] duration-700", share >= 1 ? "bg-bad" : share > 0.8 ? "bg-warn" : "bg-ink")} style={{ width: `${share * 100}%` }} /> : null}</div>
+        <p className="mt-1.5 text-[12px] text-ink-3">{cap ? (share >= 1 ? t("Бюджет исчерпан: новые работы ИИ не начнутся до следующего месяца") : t("Когда бюджет кончится, ИИ-сотрудники перестанут брать новую работу")) : t("Без ограничения. Задайте лимит, чтобы не потратить лишнего")}</p>
+      </div>
+      {edit === null ? (
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => setEdit(cap ? String(cap / 1e6) : "")}>{t(cap ? "Изменить" : "Задать лимит")}</Button>
+          {cap !== null && <Button size="sm" look="ghost" onClick={() => save.mutate(null)}>{t("Снять")}</Button>}
+        </div>
+      ) : (
+        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); const v = Number(edit.replace(",", ".")); if (v >= 1) save.mutate(v); }}>
+          <span className="text-[13px] text-ink-3">$</span>
+          <input autoFocus inputMode="decimal" value={edit} onChange={(e) => setEdit(e.target.value.replace(/[^\d.,]/g, ""))} aria-label={t("Бюджет на месяц")} className="h-7 w-24 rounded-md border border-line-2 bg-panel px-2 text-[13px] focus:border-ink/50 focus:outline-none" />
+          <Button size="sm" look="primary" type="submit" busy={save.isPending}>{t("Сохранить")}</Button>
+          <Button size="sm" look="ghost" onClick={() => setEdit(null)}>{t("Отмена")}</Button>
+        </form>
+      )}
+    </section>
   );
 }

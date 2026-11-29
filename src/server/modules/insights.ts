@@ -37,6 +37,25 @@ export async function markRead(a: Auth) {
 
 // ───── Расходы ИИ ─────
 
+export const budgetSchema = z.object({ usd: z.number().min(1).max(1_000_000).nullable() });
+
+/** Бюджет и сколько потрачено с начала месяца. */
+export async function budget(a: Auth) {
+  return tenant(a.orgId, async (tx) => {
+    const [b] = await tx.select({ cap: schema.orgSettings.monthlyBudgetMicros }).from(schema.orgSettings);
+    const [{ spent }] = await tx.select({ spent: sql<number>`coalesce(sum(${runs.costMicros}), 0)::bigint`.mapWith(Number) }).from(runs).where(gte(runs.createdAt, sql`date_trunc('month', now())`));
+    return { capMicros: b?.cap ?? null, spentMicros: spent };
+  });
+}
+
+export async function setBudget(a: Auth, usd: number | null) {
+  await tenant(a.orgId, async (tx) => {
+    const cap = usd === null ? null : Math.round(usd * 1e6);
+    await tx.insert(schema.orgSettings).values({ orgId: a.orgId, monthlyBudgetMicros: cap }).onConflictDoUpdate({ target: schema.orgSettings.orgId, set: { monthlyBudgetMicros: cap, updatedAt: new Date() } });
+    await logEvent(tx, { ...byUser(a), type: "budget.set", subject: usd === null ? "Бюджет на ИИ снят" : `Бюджет на ИИ: $${usd} в месяц`, audit: true });
+  });
+}
+
 export const usageQuery = z.object({ days: z.coerce.number().int().refine((d) => [7, 30, 90].includes(d)).default(30) });
 
 export async function usage(a: Auth, days: number) {

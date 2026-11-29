@@ -2,7 +2,8 @@
 
 import { T, useT } from "@/shared/i18n";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { animate } from "motion/react";
 import { Check, ChevronRight } from "lucide-react";
 import clsx from "clsx";
 import { DEAL_STAGES, TOOLS, type DealStage, type ToolName } from "@/shared/catalog";
@@ -54,7 +55,7 @@ export function TodayPage() {
             {!approvals || !tasks ? <Loading rows={3} /> : !wait.length && !review.length ? (
               <Empty title="Входящих нет" text="Когда ИИ попросит разрешения или сдаст задачу, она появится здесь." />
             ) : (
-              <ul className="divide-y divide-line border-y border-line">
+              <ul className="stagger divide-y divide-line border-y border-line">
                 {wait.map((a) => (
                   <Row key={a.id} avatar={a.avatar} who={a.name} what={t("просит: {what}", { what: t(TOOLS[a.tool as ToolName]?.label ?? a.tool).toLowerCase() })} title={a.summary} at={a.createdAt} onOpen={() => setOpen(a)}>
                     <Quick a={a} />
@@ -93,10 +94,22 @@ function Metric({ href, label, value, note, accent }: { href: string; label: str
   return (
     <Link href={href} className="group border-line p-4 hover:bg-sunk sm:p-5 [&:not(:nth-child(2n))]:border-r lg:[&:not(:last-child)]:border-r [&:nth-child(-n+2)]:border-b lg:[&:nth-child(-n+2)]:border-b-0">
       <dt className="flex items-center justify-between text-[13px] text-ink-3">{t(label)}<ChevronRight size={14} className="opacity-0 transition-opacity group-hover:opacity-100" /></dt>
-      <dd className={clsx("mt-2 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums", accent && "text-signal")}>{value ?? "·"}</dd>
+      <dd className={clsx("mt-2 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums", accent && "text-signal")}>{typeof value === "number" ? <CountUp to={value} /> : (value ?? "·")}</dd>
       <dd className="mt-2 text-[12.5px] text-ink-3">{note}</dd>
     </Link>
   );
+}
+
+/** Число набегает от нуля за полсекунды; без анимации при «уменьшить движение». */
+function CountUp({ to }: { to: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const c = animate(0, to, { duration: 0.6, ease: [0.2, 0.7, 0.2, 1], onUpdate: (v) => { el.textContent = String(Math.round(v)); } });
+    return () => c.stop();
+  }, [to]);
+  return <span ref={ref}>{to}</span>;
 }
 
 function Section({ title, count, action, children }: { title: string; count?: number; action?: React.ReactNode; children: React.ReactNode }) {

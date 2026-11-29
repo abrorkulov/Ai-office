@@ -667,6 +667,20 @@ const ROWS: [string, string, string][] = [
   ["{c} кабинетов для ИИ-сотрудников", "AI xodimlar uchun {c} ta xona", "{c} offices for AI employees"],
   ["{c} стола для людей", "odamlar uchun {c} ta stol", "{c} desks for people"],
   ["Все кабинеты заняты. Добавьте этаж в 3D-офисе", "Barcha xonalar band. 3D-ofisda qavat qoʻshing", "All offices are taken. Add a floor in the 3D office"],
+  ["Бюджет на месяц", "Oylik byudjet", "Monthly budget"],
+  ["Бюджет исчерпан: новые работы ИИ не начнутся до следующего месяца", "Byudjet tugadi: yangi AI ishlari keyingi oygacha boshlanmaydi", "Budget used up: no new AI work until next month"],
+  ["Когда бюджет кончится, ИИ-сотрудники перестанут брать новую работу", "Byudjet tugaganda AI xodimlar yangi ish olishni toʻxtatadi", "When the budget runs out, AI employees stop taking new work"],
+  ["Без ограничения. Задайте лимит, чтобы не потратить лишнего", "Cheklovsiz. Ortiqcha sarflamaslik uchun limit qoʻying", "No limit. Set one so you don't overspend"],
+  ["Задать лимит", "Limit qoʻyish", "Set limit"],
+  ["Снять", "Olib tashlash", "Remove"],
+  ["Месячный бюджет на ИИ исчерпан. Увеличьте его в «Расходах ИИ»", "Oylik AI byudjeti tugadi. Uni «AI xarajatlari»da oshiring", "The monthly AI budget is used up. Raise it under AI spend"],
+  ["Импорт", "Import", "Import"],
+  ["CSV с колонками Имя, Компания, Email, Телефон, Заметки", "Ism, Kompaniya, Email, Telefon, Izoh ustunli CSV", "CSV with Name, Company, Email, Phone, Notes columns"],
+  ["Добавлено: {a}, пропущено: {s}", "Qoʻshildi: {a}, oʻtkazib yuborildi: {s}", "Added: {a}, skipped: {s}"],
+  ["загружены первые 2000 строк", "dastlabki 2000 qator yuklandi", "first 2000 rows imported"],
+  ["Файл больше 190 КБ: разбейте его на части", "Fayl 190 KB dan katta: uni qismlarga boʻling", "File is over 190 KB: split it into parts"],
+  ["В файле нет строк с клиентами", "Faylda mijozlar qatori yoʻq", "The file has no client rows"],
+  ["Нужен столбец «Имя» (или Name, Ism)", "«Ism» ustuni kerak (yoki Name, Имя)", "A Name column is required (or Имя, Ism)"],
 ];
 
 export const UZ: Record<string, string> = Object.fromEntries(ROWS.map(([ru, uz]) => [ru, uz]));

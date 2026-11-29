@@ -1,6 +1,6 @@
 {
-  "id": "d4dd11ba-7630-4316-8a72-f73dedb75d31",
-  "prevId": "5d421dc4-360f-43ee-9d37-0e53fc0b71bc",
+  "id": "51e57c6a-d195-4ce8-82c3-997b831a68bd",
+  "prevId": "bebdddb2-ba66-4800-9a63-8b1f09ebd289",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2015,6 +2015,52 @@
           "tableTo": "tasks",
           "columnsTo": [
             "org_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.org_settings": {
+      "name": "org_settings",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "monthly_budget_micros": {
+          "name": "monthly_budget_micros",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "org_settings_org_id_organizations_id_fk": {
+          "name": "org_settings_org_id_organizations_id_fk",
+          "tableFrom": "org_settings",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "tableTo": "organizations",
+          "columnsTo": [
             "id"
           ],
           "onUpdate": "no action",

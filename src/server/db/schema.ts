@@ -415,6 +415,14 @@ export const checks = pgTable(
   ],
 );
 
+/** Настройки компании, которые читает и меняет сама компания (под RLS). */
+export const orgSettings = pgTable("org_settings", {
+  orgId: uuid("org_id").primaryKey().references(() => organizations.id, { onDelete: "cascade" }),
+  /** Бюджет на ИИ за календарный месяц, в миллионных долях доллара. null — без ограничения. */
+  monthlyBudgetMicros: bigint("monthly_budget_micros", { mode: "number" }),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 /** Дополнительные этажи компании (3 и выше). Этажи 1 и 2 есть всегда. */
 export const floors = pgTable(
   "floors",

@@ -60,7 +60,7 @@ export function KnowledgePage() {
           {list.isPending ? <Loading rows={4} /> : list.isError ? <Failed error={list.error} /> : !rows.length ? (
             <p className="px-4 py-8 text-center text-[13px] text-ink-3">{q ? "Ничего не нашли" : "Документов пока нет"}</p>
           ) : (
-            <ul className="max-h-[640px] overflow-y-auto p-1.5">
+            <ul className="stagger max-h-[640px] overflow-y-auto p-1.5">
               {rows.map((d) => (
                 <li key={d.id}>
                   <button type="button" onClick={() => select(d.id)} aria-current={open === d.id} className={clsx("w-full rounded-md px-2.5 py-2 text-left", open === d.id ? "bg-sunk ring-1 ring-inset ring-line" : "hover:bg-ink/[0.03]")}>

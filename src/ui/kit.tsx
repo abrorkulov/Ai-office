@@ -110,7 +110,7 @@ export function Tag({ tone = "plain", children }: { tone?: "plain" | "ok" | "war
 export function Panel({ title, action, children, className, flush }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   const t = useT();
   return (
-    <section className={clsx("rounded-lg border border-line bg-panel", className)}>
+    <section className={clsx("rounded-lg border border-line bg-panel animate-rise", className)}>
       {title && (
         <header className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 py-1.5">
           <h2 className="text-[13.5px] font-semibold">{tr(t, title)}</h2>
@@ -134,7 +134,7 @@ export function Empty({ title, text, action }: { title: string; text?: string; a
 }
 export const Loading = ({ rows = 4 }: { rows?: number }) => (
   <div className="space-y-3 p-5" aria-label="Загрузка">
-    {Array.from({ length: rows }, (_, i) => <div key={i} className="h-8 animate-pulse rounded-md bg-sunk" />)}
+    {Array.from({ length: rows }, (_, i) => <div key={i} className="shimmer h-8 rounded-md bg-sunk" style={{ animationDelay: `${i * 90}ms` }} />)}
   </div>
 );
 export function Failed({ error, retry }: { error: unknown; retry?: () => void }) {

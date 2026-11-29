@@ -3,7 +3,7 @@ import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { schema, type Tx } from "../db/client";
 import { logEvent } from "../modules/events";
 
-const { runs, staff, tasks, notes } = schema;
+const { runs, staff, tasks, notes, orgSettings } = schema;
 
 export class RunLimitError extends Error {}
 
@@ -15,6 +15,12 @@ export async function enqueueRun(tx: Tx, r: { orgId: string; staffId: string; ta
   const dayAgo = new Date(Date.now() - 864e5);
   const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(runs).where(and(eq(runs.staffId, r.staffId), gte(runs.createdAt, dayAgo)));
   if (n >= s.limit) throw new RunLimitError(`Достигнут дневной лимит: ${s.limit} запусков`);
+  // месячный бюджет компании: когда потрачено столько, сколько разрешили, новые работы не начинаются
+  const [b] = await tx.select({ cap: orgSettings.monthlyBudgetMicros }).from(orgSettings).where(eq(orgSettings.orgId, r.orgId));
+  if (b?.cap != null) {
+    const [{ spent }] = await tx.select({ spent: sql<number>`coalesce(sum(${runs.costMicros}), 0)::bigint`.mapWith(Number) }).from(runs).where(gte(runs.createdAt, sql`date_trunc('month', now())`));
+    if (spent >= b.cap) throw new RunLimitError("Месячный бюджет на ИИ исчерпан. Увеличьте его в «Расходах ИИ»");
+  }
   const [row] = await tx.insert(runs).values(r).returning({ id: runs.id });
   return row.id;
 }

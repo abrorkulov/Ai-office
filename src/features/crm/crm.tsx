@@ -1,8 +1,9 @@
 "use client";
 
-import { T } from "@/shared/i18n";
+import { T, useT } from "@/shared/i18n";
 import { useDeferredValue, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Download, Plus, Upload } from "lucide-react";
+import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { api } from "@/shared/api";
@@ -22,6 +23,7 @@ export function CrmPage() {
     <>
       <PageHead title="Клиенты">
         {me && me.role !== "member" && <a href={`/api/export?what=${tab === "contacts" ? "contacts" : "deals"}`} download className={buttonClass("ghost")}><Download size={15} /> CSV</a>}
+        <ImportButton />
         <Button onClick={() => setContact("new")}><Plus size={17} /> <T>Клиент</T></Button>
         <Button look="primary" onClick={() => setDeal("new")}><Plus size={17} /> <T>Сделка</T></Button>
       </PageHead>
@@ -202,5 +204,26 @@ function DealForm({ deal, preset, onClose }: { deal: Deal | null; preset?: strin
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Импорт клиентов из CSV (Excel → «Сохранить как CSV»). Столбцы узнаются по заголовкам. */
+function ImportButton() {
+  const t = useT();
+  const run = useAction((csv: string) => api.post<{ added: number; skipped: number; truncated: boolean }>("/contacts/import", { csv }), {
+    done: (r) => toast.success(t("Добавлено: {a}, пропущено: {s}", { a: r.added, s: r.skipped }) + (r.truncated ? ` · ${t("загружены первые 2000 строк")}` : "")),
+    refresh: ["contacts", "deals", "feed"],
+  });
+  return (
+    <label className={buttonClass("ghost", "md", "cursor-pointer")} title={t("CSV с колонками Имя, Компания, Email, Телефон, Заметки")}>
+      <Upload size={15} /> {t("Импорт")}
+      <input type="file" accept=".csv,text/csv" className="sr-only" disabled={run.isPending} onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (!f) return;
+        if (f.size > 190_000) { toast.error(t("Файл больше 190 КБ: разбейте его на части")); return; }
+        run.mutate(await f.text());
+      }} />
+    </label>
   );
 }

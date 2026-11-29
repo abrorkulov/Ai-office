@@ -10,7 +10,7 @@ const LOOK: Record<Look, string> = {
 };
 export const buttonClass = (look: Look = "plain", size: "sm" | "md" | "lg" = "md", extra?: string) =>
   clsx(
-    "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors duration-100 disabled:opacity-50 disabled:pointer-events-none select-none",
+    "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[color,background-color,border-color,transform,box-shadow] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none select-none",
     size === "sm" ? "h-7 px-2.5 text-[12.5px]" : size === "lg" ? "h-10 px-4 text-[14px]" : "h-8 px-3 text-[13px]",
     LOOK[look],
     extra,

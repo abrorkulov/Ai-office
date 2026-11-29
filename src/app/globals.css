@@ -44,6 +44,27 @@
 @keyframes rise {
   from { opacity: 0; transform: translateY(4px); }
 }
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}
+/* скелетон загрузки: мягкий блик слева направо */
+.shimmer {
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.65) 45%, transparent 90%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+/* строки списков появляются по очереди */
+.stagger > * { animation: rise 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 30ms; }
+.stagger > *:nth-child(3) { animation-delay: 60ms; }
+.stagger > *:nth-child(4) { animation-delay: 90ms; }
+.stagger > *:nth-child(5) { animation-delay: 120ms; }
+.stagger > *:nth-child(6) { animation-delay: 150ms; }
+.stagger > *:nth-child(n+7) { animation-delay: 180ms; }
+@media (prefers-reduced-motion: reduce) {
+  .shimmer, .stagger > *, .animate-rise { animation: none !important; }
+}
 @keyframes pulse-dot {
   0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 50%, transparent); }
   70%, 100% { box-shadow: 0 0 0 7px transparent; }
