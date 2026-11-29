@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import { Check, X } from "lucide-react";
@@ -64,18 +65,18 @@ export function ApprovalCard({ a, compact }: { a: Approval; compact?: boolean })
         {a.comment && a.status !== "pending" && <p className="mt-3 text-sm text-ink-2">Комментарий: {a.comment}</p>}
         {can && comment === null && (
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button look="primary" busy={decide.isPending} onClick={() => decide.mutate({ approve: true })}><Check size={16} /> Одобрить</Button>
-            <Button disabled={decide.isPending} onClick={() => setComment("")}>Отклонить</Button>
+            <Button look="primary" busy={decide.isPending} onClick={() => decide.mutate({ approve: true })}><Check size={16} /> <T>Одобрить</T></Button>
+            <Button disabled={decide.isPending} onClick={() => setComment("")}><T>Отклонить</T></Button>
           </div>
         )}
         {can && comment !== null && (
           <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); decide.mutate({ approve: false, comment }); }}>
             <Input autoFocus value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} placeholder="Почему? Сотрудник это прочитает" className="min-w-56 flex-1" aria-label="Причина отказа" />
-            <Button look="danger" type="submit" busy={decide.isPending}><X size={16} /> Отклонить</Button>
-            <Button look="ghost" onClick={() => setComment(null)}>Назад</Button>
+            <Button look="danger" type="submit" busy={decide.isPending}><X size={16} /> <T>Отклонить</T></Button>
+            <Button look="ghost" onClick={() => setComment(null)}><T>Назад</T></Button>
           </form>
         )}
-        {a.status === "pending" && me?.role === "member" && <p className="mt-3 text-[13px] text-ink-3">Решение принимает владелец или администратор.</p>}
+        {a.status === "pending" && me?.role === "member" && <p className="mt-3 text-[13px] text-ink-3"><T>Решение принимает владелец или администратор.</T></p>}
       </div>
     </article>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import clsx from "clsx";
@@ -22,7 +23,7 @@ export function Minimap({ staff }: { staff: StaffCard[] }) {
             {FLOORS[f].title}
           </button>
         ))}
-        <Link href={`/app/office${floor === 2 ? "?floor=2" : ""}`} className="ml-auto text-[13px] font-medium text-brand hover:underline">Войти в 3D</Link>
+        <Link href={`/app/office${floor === 2 ? "?floor=2" : ""}`} className="ml-auto text-[13px] font-medium text-brand hover:underline"><T>Войти в 3D</T></Link>
       </div>
       <div className="relative" style={{ aspectRatio: `${map.w} / ${map.h}` }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState, type ComponentType } from "react";
 import { LayoutGroup, motion } from "motion/react";
-import { LangSwitch, useT } from "@/shared/i18n";
+import { LangSwitch, useT, T } from "@/shared/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { BarChart3, BookOpen, Building2, CheckCheck, ChevronsUpDown, CircleDollarSign, Code2, Contact, Inbox, LogOut, Menu as MenuIcon, Plus, Search, Settings, SquareCheckBig, Users, X } from "lucide-react";
@@ -107,7 +107,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/25 lg:hidden" />
           <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-line bg-page px-2.5 pb-2.5 pt-2.5 shadow-2xl lg:hidden">
-            <Dialog.Title className="sr-only">Меню</Dialog.Title>
+            <Dialog.Title className="sr-only"><T>Меню</T></Dialog.Title>
             <Dialog.Close className="absolute right-2.5 top-3 grid size-8 place-items-center rounded-md text-ink-3 hover:bg-sunk" aria-label="Закрыть"><X size={17} /></Dialog.Close>
             <Sidebar onSearch={() => { setDrawer(false); setPalette(true); }} onNavigate={() => setDrawer(false)} />
           </Dialog.Content>

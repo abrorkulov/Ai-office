@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -28,7 +29,7 @@ export function Inbox() {
   if (!list.data.length)
     return (
       <section className="rounded-lg border border-line bg-panel">
-        <Empty title="Переписок пока нет" text="Подключите Telegram-бота: сообщения клиентов появятся здесь, а ИИ-сотрудник будет готовить ответы." action={me && me.role !== "member" ? <Link href="/app/settings?tab=channels" className="text-[13px] font-medium text-ink underline underline-offset-2">Подключить Telegram</Link> : undefined} />
+        <Empty title="Переписок пока нет" text="Подключите Telegram-бота: сообщения клиентов появятся здесь, а ИИ-сотрудник будет готовить ответы." action={me && me.role !== "member" ? <Link href="/app/settings?tab=channels" className="text-[13px] font-medium text-ink underline underline-offset-2"><T>Подключить Telegram</T></Link> : undefined} />
       </section>
     );
   return (
@@ -64,7 +65,7 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
         <b className="text-[14px] font-semibold">{t.name}</b>
         <span className="text-[12px] text-ink-3">Telegram</span>
         <span className="flex-1" />
-        {t.contactId ? <span className="text-[12px] text-ink-3">В базе клиентов</span> : <Button size="sm" look="ghost" busy={toContact.isPending} onClick={() => toContact.mutate()}><UserPlus size={13} /> В клиенты</Button>}
+        {t.contactId ? <span className="text-[12px] text-ink-3"><T>В базе клиентов</T></span> : <Button size="sm" look="ghost" busy={toContact.isPending} onClick={() => toContact.mutate()}><UserPlus size={13} /> <T>В клиенты</T></Button>}
       </header>
       <ol className="flex-1 space-y-2.5 overflow-y-auto bg-page px-4 py-4">
         {t.messages.map((m) => (

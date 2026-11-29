@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -41,16 +42,16 @@ export function DevPage() {
   return (
     <>
       <PageHead title="Разработка">
-        {admin && !me.demo && <Button onClick={() => setInvite(true)}><UserPlus size={15} /> Позвать разработчиков</Button>}
-        <Button onClick={() => setNewSprint(true)}>Новый спринт</Button>
-        <Button look="primary" onClick={() => setCreate(true)}><Plus size={15} /> Задача</Button>
+        {admin && !me.demo && <Button onClick={() => setInvite(true)}><UserPlus size={15} /> <T>Позвать разработчиков</T></Button>}
+        <Button onClick={() => setNewSprint(true)}><T>Новый спринт</T></Button>
+        <Button look="primary" onClick={() => setCreate(true)}><Plus size={15} /> <T>Задача</T></Button>
       </PageHead>
       <Tabs value={view} onChange={setView} items={[{ id: "board", label: active ? active.name : "Доска" }, { id: "backlog", label: "Бэклог", count: backlog.length }, { id: "sprints", label: "Спринты", count: sprints.data?.length }, { id: "team", label: "Команда", count: people.length }]} />
       <div className="mt-5">
         {tasks.isPending || sprints.isPending ? <Loading /> : tasks.isError ? <Failed error={tasks.error} /> : (
           <>
             {view === "board" && (active ? <SprintBoard sprint={active} tasks={devTasks.filter((t) => t.sprintId === active.id)} meId={me?.staffId ?? null} onOpen={setOpen} /> : (
-              <Empty title="Спринт не запущен" text="Соберите задачи из бэклога в спринт на одну-две недели и запустите его. Доска покажет прогресс и сгорание очков." action={<Button look="primary" onClick={() => setNewSprint(true)}>Создать спринт</Button>} />
+              <Empty title="Спринт не запущен" text="Соберите задачи из бэклога в спринт на одну-две недели и запустите его. Доска покажет прогресс и сгорание очков." action={<Button look="primary" onClick={() => setNewSprint(true)}><T>Создать спринт</T></Button>} />
             ))}
             {view === "backlog" && <Backlog list={backlog} active={active} onOpen={setOpen} />}
             {view === "sprints" && <Sprints list={sprints.data ?? []} onNew={() => setNewSprint(true)} />}
@@ -79,7 +80,7 @@ function SprintBoard({ sprint, tasks, meId, onOpen }: { sprint: Sprint; tasks: T
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[15px] font-semibold">{sprint.name}</h2>
-            <Tag tone="ok">Идёт</Tag>
+            <Tag tone="ok"><T>Идёт</T></Tag>
             <span className="text-[12.5px] text-ink-3">{day(sprint.startsAt)} — {day(sprint.endsAt)} · {left >= 0 ? `осталось ${left} ${plural(left, "день", "дня", "дней")}` : "срок вышел"}</span>
           </div>
           {sprint.goal && <p className="mt-1 text-[13px] text-ink-2">{sprint.goal}</p>}
@@ -91,9 +92,9 @@ function SprintBoard({ sprint, tasks, meId, onOpen }: { sprint: Sprint; tasks: T
         <Burndown sprint={sprint} />
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        <Chip on={mine} onClick={() => setMine(!mine)}>Мои</Chip>
-        <Chip on={type === "bug"} onClick={() => setType(type === "bug" ? null : "bug")}>Ошибки</Chip>
-        <Chip on={type === "feature"} onClick={() => setType(type === "feature" ? null : "feature")}>Функции</Chip>
+        <Chip on={mine} onClick={() => setMine(!mine)}><T>Мои</T></Chip>
+        <Chip on={type === "bug"} onClick={() => setType(type === "bug" ? null : "bug")}><T>Ошибки</T></Chip>
+        <Chip on={type === "feature"} onClick={() => setType(type === "feature" ? null : "feature")}><T>Функции</T></Chip>
         <span className="mx-1 h-4 w-px bg-line" />
         {projects.map((p) => <Chip key={p} on={project === p} onClick={() => setProject(project === p ? null : p)}>{p}</Chip>)}
       </div>
@@ -105,7 +106,7 @@ function SprintBoard({ sprint, tasks, meId, onOpen }: { sprint: Sprint; tasks: T
               <h3 className="flex items-center justify-between px-2 pb-1.5 pt-1 text-[12.5px] font-medium text-ink-2">{c.label}<span className="tnum text-ink-3">{col.length}</span></h3>
               <div className="space-y-1.5">
                 {col.map((t) => <Card key={t.id} t={t} onOpen={() => onOpen(t.id)} />)}
-                {!col.length && <p className="px-2 py-3 text-[12.5px] text-ink-3">Пусто</p>}
+                {!col.length && <p className="px-2 py-3 text-[12.5px] text-ink-3"><T>Пусто</T></p>}
               </div>
             </div>
           );
@@ -131,7 +132,7 @@ function Burndown({ sprint }: { sprint: Sprint }) {
         <polyline fill="none" stroke="#0a0a0b" strokeWidth="1.75" strokeLinejoin="round" points={actual.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
         {actual.length > 0 && <circle cx={x(actual.length - 1)} cy={y(actual.at(-1)!)} r="3" fill="#ff5b1f" />}
       </svg>
-      <figcaption className="mt-1 flex justify-between text-[11px] text-ink-3"><span>Сгорание очков</span><span>осталось {left}</span></figcaption>
+      <figcaption className="mt-1 flex justify-between text-[11px] text-ink-3"><span><T>Сгорание очков</T></span><span>осталось {left}</span></figcaption>
     </figure>
   );
 }
@@ -142,16 +143,16 @@ function Backlog({ list, active, onOpen }: { list: Task[]; active: Sprint | unde
   return (
     <div className="overflow-x-auto rounded-lg border border-line">
       <table className="w-full min-w-[720px] text-[13px]">
-        <thead className="border-b border-line bg-page text-left text-[12px] text-ink-3"><tr><th className="w-8 px-3 py-2" /><th className="px-3 py-2 font-medium">Задача</th><th className="px-3 py-2 font-medium">Проект</th><th className="px-3 py-2 font-medium">Исполнитель</th><th className="px-3 py-2 text-right font-medium">Очки</th><th className="w-32 px-3 py-2" /></tr></thead>
+        <thead className="border-b border-line bg-page text-left text-[12px] text-ink-3"><tr><th className="w-8 px-3 py-2" /><th className="px-3 py-2 font-medium"><T>Задача</T></th><th className="px-3 py-2 font-medium"><T>Проект</T></th><th className="px-3 py-2 font-medium"><T>Исполнитель</T></th><th className="px-3 py-2 text-right font-medium"><T>Очки</T></th><th className="w-32 px-3 py-2" /></tr></thead>
         <tbody className="divide-y divide-line">
           {list.map((t) => (
             <tr key={t.id} className="hover:bg-page">
               <td className="px-3 py-2"><TypeIcon type={t.type} /></td>
-              <td className="px-3 py-2"><button type="button" onClick={() => onOpen(t.id)} className="text-left font-medium hover:underline">{t.title}</button>{t.priority === "high" && <span className="ml-2"><Tag tone="bad">Срочно</Tag></span>}</td>
+              <td className="px-3 py-2"><button type="button" onClick={() => onOpen(t.id)} className="text-left font-medium hover:underline">{t.title}</button>{t.priority === "high" && <span className="ml-2"><Tag tone="bad"><T>Срочно</T></Tag></span>}</td>
               <td className="px-3 py-2 text-ink-2">{t.project}</td>
               <td className="px-3 py-2"><span className="flex items-center gap-2"><Portrait avatar={t.avatar} name={t.assignee} size={20} />{t.assignee}</span></td>
               <td className="tnum px-3 py-2 text-right">{t.points ?? "—"}</td>
-              <td className="px-3 py-2 text-right">{active && <Button size="sm" busy={move.isPending && move.variables === t.id} onClick={() => move.mutate(t.id)}>В спринт</Button>}</td>
+              <td className="px-3 py-2 text-right">{active && <Button size="sm" busy={move.isPending && move.variables === t.id} onClick={() => move.mutate(t.id)}><T>В спринт</T></Button>}</td>
             </tr>
           ))}
         </tbody>
@@ -162,7 +163,7 @@ function Backlog({ list, active, onOpen }: { list: Task[]; active: Sprint | unde
 
 function Sprints({ list, onNew }: { list: Sprint[]; onNew: () => void }) {
   const act = useAction((v: { id: string; status: Sprint["status"] }) => api.patch(`/sprints/${v.id}`, { status: v.status }), { refresh: ["sprints", "tasks"] });
-  if (!list.length) return <Empty title="Спринтов ещё не было" action={<Button look="primary" onClick={onNew}>Создать спринт</Button>} />;
+  if (!list.length) return <Empty title="Спринтов ещё не было" action={<Button look="primary" onClick={onNew}><T>Создать спринт</T></Button>} />;
   return (
     <ul className="divide-y divide-line rounded-lg border border-line">
       {list.map((s) => (
@@ -172,8 +173,8 @@ function Sprints({ list, onNew }: { list: Sprint[]; onNew: () => void }) {
             <p className="text-[12.5px] text-ink-3">{day(s.startsAt)} — {day(s.endsAt)}{s.goal ? ` · ${s.goal}` : ""}</p>
           </div>
           <span className="tnum text-[12.5px] text-ink-2">{s.pointsDone}/{s.points} очков · {s.done}/{s.tasks} задач</span>
-          {s.status === "planned" && <Button size="sm" look="primary" busy={act.isPending} onClick={() => act.mutate({ id: s.id, status: "active" })}>Начать</Button>}
-          {s.status === "active" && <Button size="sm" busy={act.isPending} onClick={() => confirm("Завершить спринт? Незаконченные задачи вернутся в бэклог.") && act.mutate({ id: s.id, status: "done" })}>Завершить</Button>}
+          {s.status === "planned" && <Button size="sm" look="primary" busy={act.isPending} onClick={() => act.mutate({ id: s.id, status: "active" })}><T>Начать</T></Button>}
+          {s.status === "active" && <Button size="sm" busy={act.isPending} onClick={() => confirm("Завершить спринт? Незаконченные задачи вернутся в бэклог.") && act.mutate({ id: s.id, status: "done" })}><T>Завершить</T></Button>}
         </li>
       ))}
     </ul>
@@ -192,7 +193,7 @@ function SprintForm({ onClose }: { onClose: () => void }) {
           <Field label="Начало">{(p) => <Input {...p} type="date" required value={f.startsAt} onChange={(e) => set({ ...f, startsAt: e.target.value })} />}</Field>
           <Field label="Конец">{(p) => <Input {...p} type="date" required value={f.endsAt} onChange={(e) => set({ ...f, endsAt: e.target.value })} />}</Field>
         </div>
-        <div className="flex justify-end gap-2 pt-1"><Button onClick={onClose}>Отмена</Button><Button look="primary" type="submit" busy={save.isPending}>Создать</Button></div>
+        <div className="flex justify-end gap-2 pt-1"><Button onClick={onClose}><T>Отмена</T></Button><Button look="primary" type="submit" busy={save.isPending}><T>Создать</T></Button></div>
       </form>
     </Modal>
   );
@@ -205,14 +206,14 @@ function Team({ people }: { people: ReturnType<typeof useStaff>["data"] & object
     <div className="overflow-x-auto rounded-lg border border-line">
       <table className="w-full min-w-[720px] text-[13px]">
         <thead className="border-b border-line bg-page text-left text-[12px] text-ink-3">
-          <tr><th className="px-3 py-2 font-medium">Сотрудник</th><th className="px-3 py-2 font-medium">Статус</th><th className="px-3 py-2 text-right font-medium">В работе</th><th className="px-3 py-2 text-right font-medium">На проверке</th><th className="px-3 py-2 text-right font-medium">Сделано за 7 дней</th><th className="px-3 py-2 text-right font-medium">Очки за 7 дней</th></tr>
+          <tr><th className="px-3 py-2 font-medium"><T>Сотрудник</T></th><th className="px-3 py-2 font-medium"><T>Статус</T></th><th className="px-3 py-2 text-right font-medium"><T>В работе</T></th><th className="px-3 py-2 text-right font-medium"><T>На проверке</T></th><th className="px-3 py-2 text-right font-medium"><T>Сделано за 7 дней</T></th><th className="px-3 py-2 text-right font-medium"><T>Очки за 7 дней</T></th></tr>
         </thead>
         <tbody className="divide-y divide-line">
           {people.map((p) => {
             const s = dev?.stats.find((x) => x.staffId === p.id);
             return (
               <tr key={p.id} className="hover:bg-page">
-                <td className="px-3 py-2"><Link href={`/app/team/${p.id}`} className="flex items-center gap-2.5"><Portrait avatar={p.avatar} name={p.name} size={26} /><span><span className="block font-medium leading-tight">{p.name}{p.me && <span className="font-normal text-ink-3"> (вы)</span>}</span><span className="text-[11.5px] text-ink-3">{p.title}</span></span></Link></td>
+                <td className="px-3 py-2"><Link href={`/app/team/${p.id}`} className="flex items-center gap-2.5"><Portrait avatar={p.avatar} name={p.name} size={26} /><span><span className="block font-medium leading-tight">{p.name}{p.me && <span className="font-normal text-ink-3"> <T>(вы)</T></span>}</span><span className="text-[11.5px] text-ink-3">{p.title}</span></span></Link></td>
                 <td className="px-3 py-2"><StatusText status={p.status} /></td>
                 <td className="tnum px-3 py-2 text-right">{s?.open ?? 0}{!!s?.overdue && <span className="ml-1.5 text-[11.5px] text-bad">просрочено {s.overdue}</span>}</td>
                 <td className="tnum px-3 py-2 text-right">{s?.review ?? 0}</td>
@@ -249,7 +250,7 @@ function Card({ t, onOpen }: { t: Task; onOpen: () => void }) {
         <Portrait avatar={t.avatar} name={t.assignee} size={18} />
         {t.project && <span className="truncate">{t.project}</span>}
         <span className="flex-1" />
-        {t.priority === "high" && <span className="font-medium text-bad">срочно</span>}
+        {t.priority === "high" && <span className="font-medium text-bad"><T>срочно</T></span>}
         {t.link && <Link2 size={12} aria-label="Есть ссылка" />}
         {t.notes > 0 && <span className="flex items-center gap-0.5"><MessageSquare size={11} />{t.notes}</span>}
         {t.dueAt && <span className={clsx(late && "font-medium text-bad")}>{day(t.dueAt)}</span>}

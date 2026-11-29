@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -31,7 +32,7 @@ export function UsagePage() {
       </PageHead>
       {d && !d.priced && !me?.demo && (
         <p className="mb-5 rounded-md border border-line bg-page px-3.5 py-2.5 text-[13px] text-ink-2">
-          <>Цены моделей не указаны, поэтому показаны только токены. <Link href="/app/settings?tab=models" className="font-medium text-ink underline underline-offset-2">Указать цены</Link></>
+          <>Цены моделей не указаны, поэтому показаны только токены. <Link href="/app/settings?tab=models" className="font-medium text-ink underline underline-offset-2"><T>Указать цены</T></Link></>
         </p>
       )}
       {q.isPending ? <Loading /> : q.isError ? <Failed error={q.error} retry={() => void q.refetch()} /> : !d!.byStaff.length ? <Empty title="За этот период ИИ не работал" /> : (
@@ -47,11 +48,11 @@ export function UsagePage() {
             <Daily data={d!.byDay} days={days} cost={showCost} />
           </section>
           <section className="mb-8">
-            <h2 className="mb-3 text-[13.5px] font-semibold">По сотрудникам</h2>
+            <h2 className="mb-3 text-[13.5px] font-semibold"><T>По сотрудникам</T></h2>
             <div className="overflow-x-auto rounded-lg border border-line">
               <table className="w-full min-w-[760px] text-[13px]">
                 <thead className="border-b border-line bg-page text-left text-[12px] text-ink-3">
-                  <tr><Th>Сотрудник</Th><Th>Модель</Th><Th right>Работ</Th><Th right>Ошибок</Th><Th right>Токены</Th><Th right>Расход</Th><Th>Доля</Th></tr>
+                  <tr><Th><T>Сотрудник</T></Th><Th><T>Модель</T></Th><Th right><T>Работ</T></Th><Th right><T>Ошибок</T></Th><Th right><T>Токены</T></Th><Th right><T>Расход</T></Th><Th><T>Доля</T></Th></tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {d!.byStaff.map((s) => {
@@ -74,10 +75,10 @@ export function UsagePage() {
           </section>
           {d!.byModel.length > 0 && (
             <section>
-              <h2 className="mb-3 text-[13.5px] font-semibold">По моделям</h2>
+              <h2 className="mb-3 text-[13.5px] font-semibold"><T>По моделям</T></h2>
               <div className="overflow-x-auto rounded-lg border border-line">
                 <table className="w-full min-w-[520px] text-[13px]">
-                  <thead className="border-b border-line bg-page text-left text-[12px] text-ink-3"><tr><Th>Модель</Th><Th right>Работ</Th><Th right>Вход</Th><Th right>Выход</Th><Th right>Расход</Th></tr></thead>
+                  <thead className="border-b border-line bg-page text-left text-[12px] text-ink-3"><tr><Th><T>Модель</T></Th><Th right><T>Работ</T></Th><Th right><T>Вход</T></Th><Th right><T>Выход</T></Th><Th right><T>Расход</T></Th></tr></thead>
                   <tbody className="divide-y divide-line">
                     {d!.byModel.map((m) => <tr key={m.model}><td className="px-3 py-2 font-mono text-[12px]">{m.model}</td><td className="tnum px-3 py-2 text-right">{num(m.runs)}</td><td className="tnum px-3 py-2 text-right">{compact(m.tokensIn)}</td><td className="tnum px-3 py-2 text-right">{compact(m.tokensOut)}</td><td className="tnum px-3 py-2 text-right font-medium">{showCost ? usd(m.cost) : "—"}</td></tr>)}
                   </tbody>

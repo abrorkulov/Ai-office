@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
@@ -73,7 +74,7 @@ function Body({ d }: { d: Data }) {
         </Panel>
 
         <Panel title="Сделано задач по неделям">
-          {!any ? <p className="py-6 text-center text-[13px] text-ink-3">За период задач не закрывали</p> : (
+          {!any ? <p className="py-6 text-center text-[13px] text-ink-3"><T>За период задач не закрывали</T></p> : (
             <>
               <div className={clsx("flex h-36 items-end", weeks.length > 20 ? "gap-px" : "gap-1.5")} role="img" aria-label="Задачи по неделям: люди и ИИ">
                 {weeks.map((w) => (
@@ -83,7 +84,7 @@ function Body({ d }: { d: Data }) {
                   </div>
                 ))}
               </div>
-              <p className="mt-3 flex gap-4 text-[12px] text-ink-3"><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-ink" />Люди</span><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-signal" />ИИ</span><span className="ml-auto tnum">Открыто {d.tasks.open} · на проверке {d.tasks.review}{d.tasks.overdue ? ` · просрочено ${d.tasks.overdue}` : ""}</span></p>
+              <p className="mt-3 flex gap-4 text-[12px] text-ink-3"><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-ink" /><T>Люди</T></span><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-signal" /><T>ИИ</T></span><span className="ml-auto tnum">Открыто {d.tasks.open} · на проверке {d.tasks.review}{d.tasks.overdue ? ` · просрочено ${d.tasks.overdue}` : ""}</span></p>
             </>
           )}
         </Panel>
@@ -96,11 +97,11 @@ function Body({ d }: { d: Data }) {
               {decided > 0 && <span className="bg-ok" style={{ width: `${(a.approved / decided) * 100}%` }} />}
               {decided > 0 && <span className="bg-bad" style={{ width: `${(a.rejected / decided) * 100}%` }} />}
             </div>
-            <p className="mt-2 text-[13px] text-ink-2">Люди одобрили <b className="tnum font-medium text-ink">{a.approved}</b> и отклонили <b className="tnum font-medium text-ink">{a.rejected}</b> действий ИИ. Ещё <b className="tnum font-medium text-ink">{a.auto}</b> выполнено самостоятельными сотрудниками.</p>
+            <p className="mt-2 text-[13px] text-ink-2">Люди одобрили <b className="tnum font-medium text-ink">{a.approved}</b> и отклонили <b className="tnum font-medium text-ink">{a.rejected}</b> действий ИИ. Ещё <b className="tnum font-medium text-ink">{a.auto}</b> <T>выполнено самостоятельными сотрудниками.</T></p>
           </div>
           <dl className="grid grid-cols-2 gap-3 text-[13px]">
-            <div><dt className="text-ink-3">Ждут решения</dt><dd className={clsx("tnum mt-0.5 text-[18px] font-semibold", a.pending && "text-signal")}>{a.pending}</dd></div>
-            <div><dt className="text-ink-3">Время решения</dt><dd className="tnum mt-0.5 text-[18px] font-semibold">{dur(a.medianSec)}</dd></div>
+            <div><dt className="text-ink-3"><T>Ждут решения</T></dt><dd className={clsx("tnum mt-0.5 text-[18px] font-semibold", a.pending && "text-signal")}>{a.pending}</dd></div>
+            <div><dt className="text-ink-3"><T>Время решения</T></dt><dd className="tnum mt-0.5 text-[18px] font-semibold">{dur(a.medianSec)}</dd></div>
           </dl>
         </div>
       </Panel>

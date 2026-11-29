@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -40,7 +41,7 @@ export function Palette({ open, onClose }: { open: boolean; onClose: () => void 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
         <Dialog.Content aria-describedby={undefined} className="fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
-          <Dialog.Title className="sr-only">Поиск</Dialog.Title>
+          <Dialog.Title className="sr-only"><T>Поиск</T></Dialog.Title>
           <div className="flex items-center gap-3 border-b border-line px-4">
             <Search size={18} className="text-ink-3" />
             <input
@@ -72,7 +73,7 @@ export function Palette({ open, onClose }: { open: boolean; onClose: () => void 
                 </button>
               </li>
             ))}
-            {!rows.length && <li className="px-3 py-8 text-center text-sm text-ink-3">Ничего не нашли</li>}
+            {!rows.length && <li className="px-3 py-8 text-center text-sm text-ink-3"><T>Ничего не нашли</T></li>}
           </ul>
         </Dialog.Content>
       </Dialog.Portal>

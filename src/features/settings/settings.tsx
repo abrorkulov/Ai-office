@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -51,8 +52,8 @@ function Models({ demo }: { demo: boolean }) {
   const test = useAction((id: string) => api.post<{ ok: boolean; message: string }>(`/connections/${id}/test`), { done: (r, id) => setResult((x) => ({ ...x, [id]: r })), refresh: [] });
   const del = useAction((id: string) => api.del(`/connections/${id}`), { done: "Подключение удалено", refresh: ["connections", "staff", "overview"] });
   return (
-    <Panel title="Подключённые модели" flush action={!demo && <Button size="sm" look="primary" onClick={() => setAdd(true)}><Plus size={15} /> Подключить</Button>}>
-      {list.isPending ? <Loading /> : list.isError ? <Failed error={list.error} /> : !list.data.length ? demo ? <Empty title="Модели не подключены" text="Claude, OpenAI и совместимые сервисы подключаются ключом вашей компании." /> : <Empty title="Моделей пока нет" text="Подключите Claude, OpenAI или другой сервис своим ключом. Оплата идёт напрямую провайдеру." action={<Button look="primary" onClick={() => setAdd(true)}>Подключить модель</Button>} /> : (
+    <Panel title="Подключённые модели" flush action={!demo && <Button size="sm" look="primary" onClick={() => setAdd(true)}><Plus size={15} /> <T>Подключить</T></Button>}>
+      {list.isPending ? <Loading /> : list.isError ? <Failed error={list.error} /> : !list.data.length ? demo ? <Empty title="Модели не подключены" text="Claude, OpenAI и совместимые сервисы подключаются ключом вашей компании." /> : <Empty title="Моделей пока нет" text="Подключите Claude, OpenAI или другой сервис своим ключом. Оплата идёт напрямую провайдеру." action={<Button look="primary" onClick={() => setAdd(true)}><T>Подключить модель</T></Button>} /> : (
         <ul className="divide-y divide-line">
           {list.data.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
@@ -68,7 +69,7 @@ function Models({ demo }: { demo: boolean }) {
           ))}
         </ul>
       )}
-      <p className="border-t border-line px-5 py-3 text-[13px] text-ink-3">Ключи шифруются и никогда не показываются повторно, даже владельцу.</p>
+      <p className="border-t border-line px-5 py-3 text-[13px] text-ink-3"><T>Ключи шифруются и никогда не показываются повторно, даже владельцу.</T></p>
       {add && <Connect onClose={() => setAdd(false)} />}
     </Panel>
   );
@@ -81,10 +82,10 @@ function Prices({ id, priceIn, priceOut }: { id: string; priceIn: number | null;
   const dirty = v.i !== (priceIn?.toString() ?? "") || v.o !== (priceOut?.toString() ?? "");
   return (
     <form className="flex items-center gap-1.5 text-[12px] text-ink-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-      <span>$ за 1 млн:</span>
+      <span><T>$ за 1 млн:</T></span>
       <Input aria-label="Цена входящих токенов" inputMode="decimal" placeholder="вход" value={v.i} onChange={(e) => set({ ...v, i: e.target.value.replace(/[^\d.,]/g, "") })} className="h-7 w-16 px-2 text-[12px]" />
       <Input aria-label="Цена исходящих токенов" inputMode="decimal" placeholder="выход" value={v.o} onChange={(e) => set({ ...v, o: e.target.value.replace(/[^\d.,]/g, "") })} className="h-7 w-16 px-2 text-[12px]" />
-      {dirty && <Button size="sm" type="submit" busy={save.isPending}>Сохранить</Button>}
+      {dirty && <Button size="sm" type="submit" busy={save.isPending}><T>Сохранить</T></Button>}
     </form>
   );
 }
@@ -101,7 +102,7 @@ function Connect({ onClose }: { onClose: () => void }) {
         {f.provider === "compatible" && <Field label="Адрес API">{(x) => <Input {...x} required type="url" value={f.baseUrl} onChange={(e) => set({ ...f, baseUrl: e.target.value })} placeholder="https://api.example.com/v1" />}</Field>}
         <Field label="Ключ API">{(x) => <Input {...x} required type="password" autoComplete="off" minLength={8} value={f.key} onChange={(e) => set({ ...f, key: e.target.value })} />}</Field>
         <Field label="Модель по умолчанию" hint={models.length ? "Список можно дополнить: впишите любую доступную вашему ключу" : undefined}>{(x) => <><Input {...x} required maxLength={100} list="provider-models" value={f.model} onChange={(e) => set({ ...f, model: e.target.value })} /><datalist id="provider-models">{models.map((m) => <option key={m} value={m} />)}</datalist></>}</Field>
-        <div className="flex justify-end gap-2"><Button onClick={onClose}>Отмена</Button><Button look="primary" type="submit" busy={save.isPending}>Подключить</Button></div>
+        <div className="flex justify-end gap-2"><Button onClick={onClose}><T>Отмена</T></Button><Button look="primary" type="submit" busy={save.isPending}><T>Подключить</T></Button></div>
       </form>
     </Modal>
   );
@@ -112,7 +113,7 @@ function LinkModal({ path, title, text, onClose }: { path: string; title: string
   return (
     <Modal open onClose={onClose} title={title}>
       <p className="text-sm text-ink-2">{text}</p>
-      <div className="mt-4 flex gap-2"><Input readOnly value={url} aria-label="Ссылка" onFocus={(e) => e.target.select()} /><Button onClick={() => void navigator.clipboard.writeText(url).then(() => toast.success("Скопировано"))}><Copy size={16} /> Копировать</Button></div>
+      <div className="mt-4 flex gap-2"><Input readOnly value={url} aria-label="Ссылка" onFocus={(e) => e.target.select()} /><Button onClick={() => void navigator.clipboard.writeText(url).then(() => toast.success("Скопировано"))}><Copy size={16} /> <T>Копировать</T></Button></div>
     </Modal>
   );
 }
@@ -132,8 +133,8 @@ function PeopleTab() {
         <Panel title="Пригласить человека" action={me.demo && <DemoTag />}>
           <form inert={me.demo} className={clsx("flex flex-wrap items-end gap-3", me.demo && "opacity-55")} onSubmit={(e) => { e.preventDefault(); invite.mutate(); }}>
             <div className="min-w-56 flex-1"><Field label="Email">{(p) => <Input {...p} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field></div>
-            <div className="w-44"><Field label="Роль">{(p) => <Select {...p} value={role} onChange={(e) => setRole(e.target.value)}><option value="member">Сотрудник</option>{me.role === "owner" && <option value="admin">Администратор</option>}</Select>}</Field></div>
-            <Button look="primary" type="submit" busy={invite.isPending}>Создать ссылку</Button>
+            <div className="w-44"><Field label="Роль">{(p) => <Select {...p} value={role} onChange={(e) => setRole(e.target.value)}><option value="member"><T>Сотрудник</T></option>{me.role === "owner" && <option value="admin"><T>Администратор</T></option>}</Select>}</Field></div>
+            <Button look="primary" type="submit" busy={invite.isPending}><T>Создать ссылку</T></Button>
           </form>
         </Panel>
       )}
@@ -143,14 +144,14 @@ function PeopleTab() {
           <ul className="divide-y divide-line">
             {people.data.people.map((p) => (
               <li key={p.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
-                <div className="min-w-44 flex-1"><p className="font-medium">{p.name}{p.userId === me.userId && <span className="font-normal text-ink-3"> (вы)</span>}</p>{p.email && !me.demo && <p className="text-[13px] text-ink-3">{p.email}</p>}</div>
-                {me.role === "owner" && p.role !== "owner" ? <Select aria-label={`Роль: ${p.name}`} className="w-44" value={p.role} onChange={(e) => change.mutate({ id: p.userId, role: e.target.value })}><option value="member">Сотрудник</option><option value="admin">Администратор</option></Select> : <Tag>{ROLES[p.role]}</Tag>}
-                {me.role === "owner" && p.role !== "owner" && <Button size="sm" onClick={() => reset.mutate(p.userId)}>Сбросить пароль</Button>}
-                {admin && p.role !== "owner" && p.userId !== me.userId && <Button size="sm" look="danger" onClick={() => confirm(`Закрыть доступ: ${p.name}?`) && remove.mutate(p.userId)}>Исключить</Button>}
+                <div className="min-w-44 flex-1"><p className="font-medium">{p.name}{p.userId === me.userId && <span className="font-normal text-ink-3"> <T>(вы)</T></span>}</p>{p.email && !me.demo && <p className="text-[13px] text-ink-3">{p.email}</p>}</div>
+                {me.role === "owner" && p.role !== "owner" ? <Select aria-label={`Роль: ${p.name}`} className="w-44" value={p.role} onChange={(e) => change.mutate({ id: p.userId, role: e.target.value })}><option value="member"><T>Сотрудник</T></option><option value="admin"><T>Администратор</T></option></Select> : <Tag>{ROLES[p.role]}</Tag>}
+                {me.role === "owner" && p.role !== "owner" && <Button size="sm" onClick={() => reset.mutate(p.userId)}><T>Сбросить пароль</T></Button>}
+                {admin && p.role !== "owner" && p.userId !== me.userId && <Button size="sm" look="danger" onClick={() => confirm(`Закрыть доступ: ${p.name}?`) && remove.mutate(p.userId)}><T>Исключить</T></Button>}
               </li>
             ))}
             {people.data.invites.map((i) => (
-              <li key={i.id} className="flex items-center gap-4 px-5 py-3 text-sm text-ink-2"><span className="flex-1">{i.email}, {ROLES[i.role].toLowerCase()}. Приглашение до {when(i.expiresAt)}</span><Button size="sm" onClick={() => revoke.mutate(i.id)}>Отозвать</Button></li>
+              <li key={i.id} className="flex items-center gap-4 px-5 py-3 text-sm text-ink-2"><span className="flex-1">{i.email}, {ROLES[i.role].toLowerCase()}. Приглашение до {when(i.expiresAt)}</span><Button size="sm" onClick={() => revoke.mutate(i.id)}><T>Отозвать</T></Button></li>
             ))}
           </ul>
         )}
@@ -172,27 +173,27 @@ function Company() {
       <Panel title="Название">
         <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <div className="min-w-56 flex-1"><Field label="Как называется компания">{(p) => <Input {...p} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />}</Field></div>
-          <Button look="primary" type="submit" busy={save.isPending}>Сохранить</Button>
+          <Button look="primary" type="submit" busy={save.isPending}><T>Сохранить</T></Button>
         </form>
       </Panel>
       <Panel title="Офис">
         <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
-          <div><dt className="text-ink-3">ИИ-сотрудники</dt><dd className="tnum mt-0.5 font-medium">{staffAi} из {FLOORS[1].seats} кабинетов</dd></div>
-          <div><dt className="text-ink-3">Люди</dt><dd className="tnum mt-0.5 font-medium">{staffHuman} из {FLOORS[2].seats} столов</dd></div>
-          <div><dt className="text-ink-3">Модели</dt><dd className="mt-0.5 font-medium">Свои ключи компании</dd></div>
+          <div><dt className="text-ink-3"><T>ИИ-сотрудники</T></dt><dd className="tnum mt-0.5 font-medium">{staffAi} из {FLOORS[1].seats} кабинетов</dd></div>
+          <div><dt className="text-ink-3"><T>Люди</T></dt><dd className="tnum mt-0.5 font-medium">{staffHuman} из {FLOORS[2].seats} столов</dd></div>
+          <div><dt className="text-ink-3"><T>Модели</T></dt><dd className="mt-0.5 font-medium"><T>Свои ключи компании</T></dd></div>
         </dl>
       </Panel>
       {me.role === "owner" && (
         <Panel title="Удалить компанию" action={me.demo && <DemoTag text="Удалится сама" />}>
-          <p className="text-sm text-ink-2">Все сотрудники, клиенты, сделки, задачи и ключи будут стёрты без возможности восстановления.</p>
-          <Button look="danger" className="mt-4" disabled={me.demo} onClick={() => setDel(true)}>Удалить компанию</Button>
+          <p className="text-sm text-ink-2"><T>Все сотрудники, клиенты, сделки, задачи и ключи будут стёрты без возможности восстановления.</T></p>
+          <Button look="danger" className="mt-4" disabled={me.demo} onClick={() => setDel(true)}><T>Удалить компанию</T></Button>
         </Panel>
       )}
       <Modal open={del} onClose={() => setDel(false)} title={`Удалить «${me.orgName}»?`}>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); drop.mutate(); }}>
-          <p className="text-sm text-ink-2">Это навсегда. Чтобы подтвердить, введите свой пароль.</p>
+          <p className="text-sm text-ink-2"><T>Это навсегда. Чтобы подтвердить, введите свой пароль.</T></p>
           <Field label="Пароль">{(p) => <Input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-          <div className="flex justify-end gap-2"><Button onClick={() => setDel(false)}>Отмена</Button><Button look="danger" type="submit" busy={drop.isPending}>Удалить навсегда</Button></div>
+          <div className="flex justify-end gap-2"><Button onClick={() => setDel(false)}><T>Отмена</T></Button><Button look="danger" type="submit" busy={drop.isPending}><T>Удалить навсегда</T></Button></div>
         </form>
       </Modal>
     </div>
@@ -216,12 +217,12 @@ function Security() {
         <form inert={me.demo} className={clsx("grid gap-4 sm:grid-cols-2", me.demo && "opacity-55")} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Field label="Текущий пароль">{(p) => <Input {...p} type="password" autoComplete="current-password" required value={f.current} onChange={(e) => set({ ...f, current: e.target.value })} />}</Field>
           <Field label="Новый пароль" hint="Не короче 10 символов">{(p) => <Input {...p} type="password" autoComplete="new-password" minLength={10} required value={f.next} onChange={(e) => set({ ...f, next: e.target.value })} />}</Field>
-          <div><Button look="primary" type="submit" busy={save.isPending}>Сменить пароль</Button></div>
+          <div><Button look="primary" type="submit" busy={save.isPending}><T>Сменить пароль</T></Button></div>
         </form>
       </Panel>
       <TwoFactor demo={me.demo} />
-      <Panel title="Где выполнен вход" flush action={(sessions.data?.length ?? 0) > 1 && <Button size="sm" onClick={() => out.mutate()}>Выйти на остальных</Button>}>
-        {sessions.isPending ? <Loading rows={2} /> : <ul className="divide-y divide-line">{sessions.data?.map((s, i) => <li key={i} className="flex items-center justify-between gap-4 px-5 py-3 text-sm"><span>{browser(s.userAgent)}</span>{s.current ? <Tag tone="ok">Это устройство</Tag> : <span className="text-ink-3">{ago(s.lastSeenAt)}</span>}</li>)}</ul>}
+      <Panel title="Где выполнен вход" flush action={(sessions.data?.length ?? 0) > 1 && <Button size="sm" onClick={() => out.mutate()}><T>Выйти на остальных</T></Button>}>
+        {sessions.isPending ? <Loading rows={2} /> : <ul className="divide-y divide-line">{sessions.data?.map((s, i) => <li key={i} className="flex items-center justify-between gap-4 px-5 py-3 text-sm"><span>{browser(s.userAgent)}</span>{s.current ? <Tag tone="ok"><T>Это устройство</T></Tag> : <span className="text-ink-3">{ago(s.lastSeenAt)}</span>}</li>)}</ul>}
       </Panel>
     </div>
   );

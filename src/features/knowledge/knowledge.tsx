@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
@@ -39,7 +40,7 @@ export function KnowledgePage() {
   return (
     <div>
       <PageHead title="Знания">
-        <Button look="primary" onClick={() => { router.replace("/app/knowledge", { scroll: false }); setDraft({ ...EMPTY, folder: folder ?? "" }); }}><Plus size={15} /> Документ</Button>
+        <Button look="primary" onClick={() => { router.replace("/app/knowledge", { scroll: false }); setDraft({ ...EMPTY, folder: folder ?? "" }); }}><Plus size={15} /> <T>Документ</T></Button>
       </PageHead>
       <div className="grid min-h-[560px] overflow-hidden rounded-lg border border-line bg-panel lg:grid-cols-[300px_1fr]">
         <aside className={clsx("border-line lg:border-r", (open || creating) && "max-lg:hidden")}>
@@ -95,7 +96,7 @@ function DocView({ id, folders, editing, onEdit, onCancelEdit, onClose }: { id: 
   const canEdit = admin || d.mine;
   return (
     <article className="px-6 py-5 sm:px-8">
-      <button type="button" onClick={onClose} className="mb-3 text-[12px] text-ink-3 hover:text-ink lg:hidden">← Все документы</button>
+      <button type="button" onClick={onClose} className="mb-3 text-[12px] text-ink-3 hover:text-ink lg:hidden"><T>← Все документы</T></button>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
         <div className="min-w-0">
           <h2 className="text-[20px] font-semibold leading-tight tracking-[-0.02em]">{d.title}</h2>
@@ -104,10 +105,10 @@ function DocView({ id, folders, editing, onEdit, onCancelEdit, onClose }: { id: 
         <div className="flex items-center gap-1">
           {admin && <IconButton label={d.pinned ? "Открепить" : "Закрепить: ИИ увидит первым"} onClick={() => pin.mutate(!d.pinned)}>{d.pinned ? <PinOff size={15} /> : <Pin size={15} />}</IconButton>}
           {canEdit && <IconButton label="Удалить" onClick={() => confirm(`Удалить «${d.title}»?`) && del.mutate()}><Trash2 size={15} /></IconButton>}
-          {canEdit && <Button size="sm" onClick={() => onEdit({ title: d.title, folder: d.folder, body: d.body })}><Pencil size={13} /> Изменить</Button>}
+          {canEdit && <Button size="sm" onClick={() => onEdit({ title: d.title, folder: d.folder, body: d.body })}><Pencil size={13} /> <T>Изменить</T></Button>}
         </div>
       </header>
-      {d.body ? <div className="mt-5 max-w-[72ch] text-[14px] leading-[1.7] whitespace-pre-wrap break-words text-ink">{d.body}</div> : <p className="mt-5 text-[13px] text-ink-3">Документ пустой.</p>}
+      {d.body ? <div className="mt-5 max-w-[72ch] text-[14px] leading-[1.7] whitespace-pre-wrap break-words text-ink">{d.body}</div> : <p className="mt-5 text-[13px] text-ink-3"><T>Документ пустой.</T></p>}
     </article>
   );
 }
@@ -140,9 +141,9 @@ function Editor({ id, initial, folders, onDone, onCancel }: { id?: string; initi
       </div>
       <textarea value={f.body} onChange={(e) => set({ ...f, body: e.target.value })} maxLength={60_000} placeholder="Текст документа. ИИ-сотрудники прочитают его, когда будут искать ответ." aria-label="Текст документа" className="mt-4 min-h-[380px] w-full flex-1 resize-none bg-transparent text-[14px] leading-[1.7] placeholder:text-ink-3 focus:outline-none" />
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-line pt-4">
-        <span className="mr-auto text-[12px] text-ink-3">Ctrl + S — сохранить</span>
-        <Button onClick={onCancel}>Отмена</Button>
-        <Button look="primary" type="submit" busy={save.isPending} disabled={!f.title.trim()}>Сохранить</Button>
+        <span className="mr-auto text-[12px] text-ink-3"><T>Ctrl + S — сохранить</T></span>
+        <Button onClick={onCancel}><T>Отмена</T></Button>
+        <Button look="primary" type="submit" busy={save.isPending} disabled={!f.title.trim()}><T>Сохранить</T></Button>
       </div>
     </form>
   );

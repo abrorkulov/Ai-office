@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useState } from "react";
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
@@ -62,11 +63,11 @@ export function SalesPanel() {
   const stale = open.filter((d) => now - new Date(d.updatedAt).getTime() > 5 * 864e5).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
   const stages = (["new", "qualified", "proposal", "negotiation"] as DealStage[]).map((s) => ({ s, list: open.filter((d) => d.stage === s) }));
   const max = Math.max(1, ...stages.map((x) => x.list.length));
-  if (!deals.data.length) return <Empty title="Сделок пока нет" text="Добавьте первую в разделе «Клиенты»." action={<Link href="/app/crm" className="font-medium text-brand">Открыть клиентов</Link>} />;
+  if (!deals.data.length) return <Empty title="Сделок пока нет" text="Добавьте первую в разделе «Клиенты»." action={<Link href="/app/crm" className="font-medium text-brand"><T>Открыть клиентов</T></Link>} />;
   return (
     <div className="grid divide-line lg:grid-cols-2 lg:divide-x">
       <div className="p-5">
-        <h3 className="mb-3 text-sm font-semibold">Открытые сделки по этапам</h3>
+        <h3 className="mb-3 text-sm font-semibold"><T>Открытые сделки по этапам</T></h3>
         <ul className="space-y-3">
           {stages.map(({ s, list }) => (
             <li key={s}>
@@ -77,8 +78,8 @@ export function SalesPanel() {
         </ul>
       </div>
       <div className="border-t border-line p-5 lg:border-t-0">
-        <h3 className="mb-3 text-sm font-semibold">Без движения больше пяти дней</h3>
-        {!stale.length && <p className="text-sm text-ink-3">Таких нет</p>}
+        <h3 className="mb-3 text-sm font-semibold"><T>Без движения больше пяти дней</T></h3>
+        {!stale.length && <p className="text-sm text-ink-3"><T>Таких нет</T></p>}
         <ul className="space-y-2.5">
           {stale.map((d) => (
             <li key={d.id} className="flex justify-between gap-4 text-sm"><span className="min-w-0"><span className="block truncate font-medium">{d.title}</span><span className="text-ink-3">{d.contact}{d.company && `, ${d.company}`}</span></span><span className="shrink-0 text-right">{money(d.amount, d.currency)}<span className="block text-[13px] text-bad">{ago(d.updatedAt)}</span></span></li>
@@ -99,7 +100,7 @@ export function SitesPanel({ staffId }: { staffId: string }) {
   const admin = me?.role !== "member";
   return (
     <>
-      {admin && <div className="flex justify-end border-b border-line p-3"><Button size="sm" onClick={() => setAdd(true)}><Plus size={15} /> Добавить сайт</Button></div>}
+      {admin && <div className="flex justify-end border-b border-line p-3"><Button size="sm" onClick={() => setAdd(true)}><Plus size={15} /> <T>Добавить сайт</T></Button></div>}
       {!list.data.length && <Empty title="Сайтов под наблюдением нет" text="Добавьте адрес: проверки начнутся сразу и пойдут по расписанию." />}
       <ul className="divide-y divide-line">
         {list.data.map((m) => {
@@ -110,12 +111,12 @@ export function SitesPanel({ staffId }: { staffId: string }) {
                 <div className="flex items-center gap-2"><i className={clsx("size-2.5 rounded-full", m.state === "up" ? "bg-[#1f9d55]" : m.state === "down" ? "bg-[#d13b2e]" : "bg-line-2")} /><span className="font-medium">{m.name}</span>{admin && <IconButton label="Удалить проверку" className="ml-auto size-8" onClick={() => del.mutate(m.id)}><Trash2 size={15} /></IconButton>}</div>
                 <p className="truncate text-[13px] text-ink-3">{m.url}</p>
                 <dl className="mt-3 grid grid-cols-2 gap-y-1 text-sm">
-                  <dt className="text-ink-3">Доступность</dt><dd>{up === null ? "нет данных" : `${up === 100 ? "100" : up.toFixed(1)}%`}</dd>
-                  <dt className="text-ink-3">Ответ</dt><dd>{m.avgMs === null ? "нет данных" : `${num(m.avgMs)} мс`}</dd>
-                  <dt className="text-ink-3">Проверен</dt><dd>{m.lastAt ? ago(m.lastAt) : "ещё нет"}</dd>
+                  <dt className="text-ink-3"><T>Доступность</T></dt><dd>{up === null ? "нет данных" : `${up === 100 ? "100" : up.toFixed(1)}%`}</dd>
+                  <dt className="text-ink-3"><T>Ответ</T></dt><dd>{m.avgMs === null ? "нет данных" : `${num(m.avgMs)} мс`}</dd>
+                  <dt className="text-ink-3"><T>Проверен</T></dt><dd>{m.lastAt ? ago(m.lastAt) : "ещё нет"}</dd>
                 </dl>
               </div>
-              {m.hours.length > 1 ? <LatencyChart hours={m.hours} /> : <p className="self-center text-sm text-ink-3">График появится после нескольких проверок.</p>}
+              {m.hours.length > 1 ? <LatencyChart hours={m.hours} /> : <p className="self-center text-sm text-ink-3"><T>График появится после нескольких проверок.</T></p>}
             </li>
           );
         })}
@@ -133,7 +134,7 @@ function AddSite({ staffId, onClose }: { staffId: string; onClose: () => void })
         <Field label="Название">{(p) => <Input {...p} required maxLength={80} value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} placeholder="Сайт компании" />}</Field>
         <Field label="Адрес">{(p) => <Input {...p} required value={f.url} onChange={(e) => set({ ...f, url: e.target.value })} placeholder="company.ru" />}</Field>
         <Field label="Как часто">{(p) => <Select {...p} value={f.everyMin} onChange={(e) => set({ ...f, everyMin: +e.target.value })}>{[1, 5, 15, 60].map((m) => <option key={m} value={m}>{m === 60 ? "Раз в час" : `Каждые ${m} ${plural(m, "минуту", "минуты", "минут")}`}</option>)}</Select>}</Field>
-        <div className="flex justify-end gap-2"><Button onClick={onClose}>Отмена</Button><Button look="primary" type="submit" busy={save.isPending}>Начать проверки</Button></div>
+        <div className="flex justify-end gap-2"><Button onClick={onClose}><T>Отмена</T></Button><Button look="primary" type="submit" busy={save.isPending}><T>Начать проверки</T></Button></div>
       </form>
     </Modal>
   );
@@ -152,7 +153,7 @@ export function DraftsPanel({ staffId }: { staffId: string }) {
         const i = d.input as { to?: string; subject?: string; body?: string };
         return (
           <li key={d.id} className="p-5">
-            <div className="flex flex-wrap items-center gap-2 text-sm"><b className="font-medium">{i.subject || "Без темы"}</b><span className="text-ink-3">для {i.to}</span><span className="ml-auto flex items-center gap-3"><Tag tone={d.status === "pending" ? "warn" : d.status === "executed" ? "ok" : "plain"}>{d.status === "pending" ? "Ждёт решения" : d.status === "executed" ? "Одобрен" : "Отклонён"}</Tag><Button size="sm" onClick={() => void navigator.clipboard.writeText(i.body ?? "")}>Скопировать</Button></span></div>
+            <div className="flex flex-wrap items-center gap-2 text-sm"><b className="font-medium">{i.subject || "Без темы"}</b><span className="text-ink-3">для {i.to}</span><span className="ml-auto flex items-center gap-3"><Tag tone={d.status === "pending" ? "warn" : d.status === "executed" ? "ok" : "plain"}>{d.status === "pending" ? "Ждёт решения" : d.status === "executed" ? "Одобрен" : "Отклонён"}</Tag><Button size="sm" onClick={() => void navigator.clipboard.writeText(i.body ?? "")}><T>Скопировать</T></Button></span></div>
             <p className="mt-2 max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{i.body}</p>
           </li>
         );
@@ -185,7 +186,7 @@ export function HistoryPanel({ staffId }: { staffId: string }) {
               {r.output && <p className="max-w-3xl whitespace-pre-wrap leading-relaxed">{r.output}</p>}
               {r.error && <p className="text-bad">{r.error}</p>}
               <p className="text-[13px] text-ink-3">{[r.model, r.steps && `${r.steps} ${plural(r.steps, "шаг", "шага", "шагов")}`, r.tokensIn + r.tokensOut > 0 && `${num(r.tokensIn + r.tokensOut)} токенов`, r.startedAt && r.finishedAt && `${Math.round((+new Date(r.finishedAt) - +new Date(r.startedAt)) / 1000)} с`].filter(Boolean).join(" · ")}</p>
-              {["queued", "running", "waiting"].includes(r.status) && <Button size="sm" look="danger" onClick={() => stop.mutate(r.id)}>Остановить</Button>}
+              {["queued", "running", "waiting"].includes(r.status) && <Button size="sm" look="danger" onClick={() => stop.mutate(r.id)}><T>Остановить</T></Button>}
             </div>
           </details>
         </li>

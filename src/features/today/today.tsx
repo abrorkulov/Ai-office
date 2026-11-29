@@ -1,13 +1,12 @@
 "use client";
 
+import { T, useT } from "@/shared/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import clsx from "clsx";
-import { format } from "date-fns";
-import { ru } from "date-fns/locale";
 import { DEAL_STAGES, TOOLS, type DealStage, type ToolName } from "@/shared/catalog";
-import { ago, compact, money, when } from "@/shared/format";
+import { ago, compact, longDay, money, when } from "@/shared/format";
 import { Button, Empty, Loading, Modal, Portrait } from "@/ui/kit";
 import { RunsChart } from "../app/charts";
 import { api } from "@/shared/api";
@@ -21,6 +20,7 @@ function greeting(h: number) {
 }
 
 export function TodayPage() {
+  const t = useT();
   const me = useMe().data, o = useOverview().data, staff = useStaff().data, approvals = useApprovals().data, tasks = useTasks().data;
   const [now] = useState(() => new Date());
   const [task, setTask] = useState<Task | null>(null), [open, setOpen] = useState<Approval | null>(null);
@@ -35,34 +35,34 @@ export function TodayPage() {
   return (
     <>
       <header className="mb-7">
-        <p className="text-[13px] text-ink-3 first-letter:uppercase">{format(now, "EEEE, d MMMM", { locale: ru })}</p>
-        <h1 className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.03em]">{greeting(now.getHours())}{me ? `, ${me.userName.split(" ")[0]}` : ""}</h1>
+        <p className="text-[13px] text-ink-3 first-letter:uppercase">{longDay(now)}</p>
+        <h1 className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.03em]">{t(greeting(now.getHours()))}{me ? `, ${me.userName.split(" ")[0]}` : ""}</h1>
       </header>
 
       <dl className="mb-8 grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-panel lg:grid-cols-4">
-        <Metric href="/app/approvals" label="Ждут решения" value={wait.length} note={wait.length ? "запросы от ИИ" : "всё разобрано"} accent={wait.length > 0} />
-        <Metric href="/app/office" label="ИИ работают" value={staff ? working : null} note={`из ${ai.length} в штате`} />
-        <Metric href="/app/dev" label="Люди в сети" value={staff ? devs : null} note="второй этаж" />
-        <Metric href="/app/crm" label="Сделки в работе" value={o ? compact(openDeals.reduce((s, p) => s + p.sum, 0) / 100) : null} note={o ? `${openDeals.reduce((s, p) => s + p.n, 0)} сделок, ₽` : ""} />
+        <Metric href="/app/approvals" label="Ждут решения" value={wait.length} note={t(wait.length ? "запросы от ИИ" : "всё разобрано")} accent={wait.length > 0} />
+        <Metric href="/app/office" label="ИИ работают" value={staff ? working : null} note={t("из {n} в штате", { n: ai.length })} />
+        <Metric href="/app/dev" label="Люди в сети" value={staff ? devs : null} note={t("второй этаж")} />
+        <Metric href="/app/crm" label="Сделки в работе" value={o ? compact(openDeals.reduce((s, p) => s + p.sum, 0) / 100) : null} note={o ? t("{n} сделок, ₽", { n: openDeals.reduce((s, p) => s + p.n, 0) }) : ""} />
       </dl>
 
       {setup && <Setup connections={o.connections} agents={o.agents} canAdmin={me.role !== "member"} />}
 
       <div className="grid items-start gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-10">
-          <Section title="Входящие" count={wait.length + review.length} action={<Link href="/app/approvals" className="text-[13px] font-medium text-brand hover:underline">Все решения</Link>}>
+          <Section title="Входящие" count={wait.length + review.length} action={<Link href="/app/approvals" className="text-[13px] font-medium text-brand hover:underline"><T>Все решения</T></Link>}>
             {!approvals || !tasks ? <Loading rows={3} /> : !wait.length && !review.length ? (
               <Empty title="Входящих нет" text="Когда ИИ попросит разрешения или сдаст задачу, она появится здесь." />
             ) : (
               <ul className="divide-y divide-line border-y border-line">
                 {wait.map((a) => (
-                  <Row key={a.id} avatar={a.avatar} who={a.name} what={`просит: ${TOOLS[a.tool as ToolName]?.label.toLowerCase() ?? a.tool}`} title={a.summary} at={a.createdAt} onOpen={() => setOpen(a)}>
+                  <Row key={a.id} avatar={a.avatar} who={a.name} what={t("просит: {what}", { what: t(TOOLS[a.tool as ToolName]?.label ?? a.tool).toLowerCase() })} title={a.summary} at={a.createdAt} onOpen={() => setOpen(a)}>
                     <Quick a={a} />
                   </Row>
                 ))}
-                {review.map((t) => (
-                  <Row key={t.id} avatar={t.avatar} who={t.assignee} what="сдаёт на проверку" title={t.title} at={t.updatedAt} onOpen={() => setTask(t)}>
-                    <Button size="sm" onClick={() => setTask(t)}>Проверить</Button>
+                {review.map((r) => (
+                  <Row key={r.id} avatar={r.avatar} who={r.assignee} what={t("сдаёт на проверку")} title={r.title} at={r.updatedAt} onOpen={() => setTask(r)}>
+                    <Button size="sm" onClick={() => setTask(r)}><T>Проверить</T></Button>
                   </Row>
                 ))}
               </ul>
@@ -71,7 +71,7 @@ export function TodayPage() {
 
           <Section title="Работа ИИ за две недели">{o ? <RunsChart data={o.days} height={170} /> : <Loading rows={2} />}</Section>
 
-          <Section title="Воронка" action={<Link href="/app/crm" className="text-[13px] font-medium text-brand hover:underline">Клиенты</Link>}>
+          <Section title="Воронка" action={<Link href="/app/crm" className="text-[13px] font-medium text-brand hover:underline"><T>Клиенты</T></Link>}>
             {o ? <Funnel list={o.pipeline} /> : <Loading rows={2} />}
           </Section>
         </div>
@@ -89,9 +89,10 @@ export function TodayPage() {
 }
 
 function Metric({ href, label, value, note, accent }: { href: string; label: string; value: number | string | null; note: string; accent?: boolean }) {
+  const t = useT();
   return (
     <Link href={href} className="group border-line p-4 hover:bg-sunk sm:p-5 [&:not(:nth-child(2n))]:border-r lg:[&:not(:last-child)]:border-r [&:nth-child(-n+2)]:border-b lg:[&:nth-child(-n+2)]:border-b-0">
-      <dt className="flex items-center justify-between text-[13px] text-ink-3">{label}<ChevronRight size={14} className="opacity-0 transition-opacity group-hover:opacity-100" /></dt>
+      <dt className="flex items-center justify-between text-[13px] text-ink-3">{t(label)}<ChevronRight size={14} className="opacity-0 transition-opacity group-hover:opacity-100" /></dt>
       <dd className={clsx("mt-2 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums", accent && "text-signal")}>{value ?? "·"}</dd>
       <dd className="mt-2 text-[12.5px] text-ink-3">{note}</dd>
     </Link>
@@ -99,10 +100,11 @@ function Metric({ href, label, value, note, accent }: { href: string; label: str
 }
 
 function Section({ title, count, action, children }: { title: string; count?: number; action?: React.ReactNode; children: React.ReactNode }) {
+  const t = useT();
   return (
     <section>
       <header className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-[15px] font-semibold">{title}{!!count && <span className="ml-2 font-normal tabular-nums text-ink-3">{count}</span>}</h2>
+        <h2 className="text-[15px] font-semibold">{t(title)}{!!count && <span className="ml-2 font-normal tabular-nums text-ink-3">{count}</span>}</h2>
         {action}
       </header>
       {children}
@@ -128,14 +130,14 @@ function Quick({ a }: { a: Approval }) {
   // без перезагрузки: списки обновятся сами, ошибка покажется уведомлением
   const ok = useAction(() => api.post(`/approvals/${a.id}`, { approve: true }), { done: "Одобрено", refresh: ["approvals", "overview", "staff", "feed", "notifications", "tasks"] });
   if (me?.role === "member") return null;
-  return <Button size="sm" look="primary" busy={ok.isPending} onClick={() => ok.mutate()}><Check size={15} /> Одобрить</Button>;
+  return <Button size="sm" look="primary" busy={ok.isPending} onClick={() => ok.mutate()}><Check size={15} /> <T>Одобрить</T></Button>;
 }
 
 function Funnel({ list }: { list: { currency: string; stage: string; n: number; sum: number }[] }) {
   const stages = ["new", "qualified", "proposal", "negotiation", "won"] as DealStage[];
   const rub = list.filter((l) => l.currency === "RUB");
   const max = Math.max(1, ...rub.map((r) => r.sum));
-  if (!list.length) return <p className="text-sm text-ink-3">Сделок пока нет.</p>;
+  if (!list.length) return <p className="text-sm text-ink-3"><T>Сделок пока нет.</T></p>;
   return (
     <table className="w-full text-sm">
       <tbody>
@@ -157,15 +159,15 @@ function Funnel({ list }: { list: { currency: string; stage: string; n: number; 
 
 const VERB: Record<string, string> = { "run.failed": "не справился", "approval.requested": "просит разрешения", "approval.approved": "одобряет", "approval.rejected": "отклоняет", "task.created": "ставит задачу", "staff.hired": "нанимает", "deal.moved": "двигает сделку", "deal.created": "заводит сделку", "contact.created": "добавляет клиента", "task.note": "комментирует", "run.done": "заканчивает", "member.joined": "присоединяется" };
 function Feed() {
-  const feed = useFeed();
+  const feed = useFeed(), t = useT();
   return (
     <Section title="Лента">
-      {feed.isPending ? <Loading /> : !feed.data?.length ? <p className="text-sm text-ink-3">Событий пока нет</p> : (
+      {feed.isPending ? <Loading /> : !feed.data?.length ? <p className="text-sm text-ink-3"><T>Событий пока нет</T></p> : (
         <ol className="relative max-h-[460px] space-y-4 overflow-y-auto pl-4 before:absolute before:bottom-1 before:left-[3px] before:top-1 before:w-px before:bg-line">
           {feed.data.slice(0, 25).map((e) => (
             <li key={e.id} className="relative text-[13.5px] leading-snug">
               <i className={clsx("absolute -left-4 top-1.5 size-[7px] rounded-full ring-2 ring-panel", e.type.includes("failed") || e.type.includes("down") ? "bg-[#d13b2e]" : e.type.startsWith("approval") ? "bg-[#e08a00]" : "bg-line-2")} />
-              <span className="font-medium">{e.actorName}</span> <span className="text-ink-3">{VERB[e.type] ?? ""}</span>
+              <span className="font-medium">{e.actorName}</span> <span className="text-ink-3">{t(VERB[e.type] ?? "")}</span>
               <span className="block text-ink-2">{e.subject}</span>
               <time className="text-xs text-ink-3" dateTime={e.at}>{when(e.at)}</time>
             </li>

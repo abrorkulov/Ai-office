@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
@@ -51,20 +52,20 @@ export function Hire({ onClose, seat, floor, initial = "sales" }: { onClose: () 
           <div className="space-y-5">
             <div>
               <p className="text-[13px] leading-relaxed text-ink">{t.pitch}</p>
-              <p className="mt-4 mb-1.5 text-[11px] font-medium tracking-wide text-ink-3 uppercase">Что умеет</p>
+              <p className="mt-4 mb-1.5 text-[11px] font-medium tracking-wide text-ink-3 uppercase"><T>Что умеет</T></p>
               <ul className="divide-y divide-line rounded-md border border-line text-[13px] text-ink-2">
                 {t.tools.map((k) => (
-                  <li key={k} className="flex h-8 items-center gap-2 px-2.5"><Check size={14} className="shrink-0 text-ok" /><span className="min-w-0 flex-1 truncate">{TOOLS[k].label}</span>{TOOLS[k].write && <span className="shrink-0 rounded bg-sunk px-1.5 py-0.5 text-[11px] text-ink-3 ring-1 ring-inset ring-line">через одобрение</span>}</li>
+                  <li key={k} className="flex h-8 items-center gap-2 px-2.5"><Check size={14} className="shrink-0 text-ok" /><span className="min-w-0 flex-1 truncate">{TOOLS[k].label}</span>{TOOLS[k].write && <span className="shrink-0 rounded bg-sunk px-1.5 py-0.5 text-[11px] text-ink-3 ring-1 ring-inset ring-line"><T>через одобрение</T></span>}</li>
                 ))}
               </ul>
             </div>
             <Field label="Имя">{(p) => <Input {...p} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Как будете обращаться" />}</Field>
-            <div><p className="mb-2 text-[13px] font-medium">Внешность</p><AvatarPicker value={avatar} onChange={setAvatar} /></div>
+            <div><p className="mb-2 text-[13px] font-medium"><T>Внешность</T></p><AvatarPicker value={avatar} onChange={setAvatar} /></div>
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
-          <Button onClick={onClose}>Отмена</Button>
-          <Button look="primary" type="submit" busy={hire.isPending} disabled={!name.trim()}>Нанять</Button>
+          <Button onClick={onClose}><T>Отмена</T></Button>
+          <Button look="primary" type="submit" busy={hire.isPending} disabled={!name.trim()}><T>Нанять</T></Button>
         </div>
       </form>
     </Modal>

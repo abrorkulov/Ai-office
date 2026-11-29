@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -37,7 +38,7 @@ export function Bell() {
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={6} className="z-50 w-[min(380px,calc(100vw-16px))] overflow-hidden rounded-lg border border-line bg-panel shadow-[0_16px_40px_-8px_rgb(10_10_11/0.22)]">
           <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
-            <p className="text-[13px] font-semibold">Уведомления</p>
+            <p className="text-[13px] font-semibold"><T>Уведомления</T></p>
             {unread > 0 && <span className="text-[12px] text-ink-3">новых: {unread}</span>}
           </div>
           <ul className="max-h-[420px] overflow-y-auto py-1">
@@ -53,7 +54,7 @@ export function Bell() {
                 </Link>
               </li>
             ))}
-            {q.data && !q.data.items.length && <li className="px-3.5 py-8 text-center text-[12.5px] text-ink-3">Пока тихо</li>}
+            {q.data && !q.data.items.length && <li className="px-3.5 py-8 text-center text-[12.5px] text-ink-3"><T>Пока тихо</T></li>}
           </ul>
         </Popover.Content>
       </Popover.Portal>

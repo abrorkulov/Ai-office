@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import { useState } from "react";
 import { eachDayOfInterval, subDays, format } from "date-fns";
 import { day, num } from "@/shared/format";
@@ -22,8 +23,8 @@ export function RunsChart({ data, height = 150 }: { data: { day: string; ok: num
   return (
     <div className="relative">
       <div className="mb-2 flex gap-4 text-[13px] text-ink-2">
-        <span className="flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: OK }} />Выполнено</span>
-        <span className="flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: BAD }} />Не получилось</span>
+        <span className="flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: OK }} /><T>Выполнено</T></span>
+        <span className="flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: BAD }} /><T>Не получилось</T></span>
       </div>
       <svg viewBox={`0 0 ${W} ${height + 22}`} className="block w-full" role="img" aria-label="Работы по дням за две недели" onMouseLeave={() => setHover(null)}>
         {Array.from({ length: top / step + 1 }, (_, i) => i * step).map((v) => (

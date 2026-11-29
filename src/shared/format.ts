@@ -1,14 +1,27 @@
 import { format, formatDistanceToNowStrict, isToday, isYesterday } from "date-fns";
-import { ru } from "date-fns/locale";
+import { enUS, ru, uz } from "date-fns/locale";
 
-export const ago = (d: string | Date) => formatDistanceToNowStrict(new Date(d), { locale: ru, addSuffix: true });
+/** Язык интерфейса для дат: тот же выбор, что и у переводов (на сервере — русский). */
+function lang(): "ru" | "uz" | "en" {
+  try {
+    const v = typeof localStorage === "undefined" ? null : localStorage.getItem("shtat-lang");
+    return v === "uz" || v === "en" ? v : "ru";
+  } catch {
+    return "ru";
+  }
+}
+const LOC = { ru, uz, en: enUS };
+const loc = () => LOC[lang()];
+
+export const ago = (d: string | Date) => formatDistanceToNowStrict(new Date(d), { locale: loc(), addSuffix: true });
 export function when(d: string | Date) {
   const x = new Date(d);
   if (isToday(x)) return format(x, "HH:mm");
-  if (isYesterday(x)) return `вчера, ${format(x, "HH:mm")}`;
-  return format(x, "d MMM, HH:mm", { locale: ru });
+  if (isYesterday(x)) return `${{ ru: "вчера", uz: "kecha", en: "yesterday" }[lang()]}, ${format(x, "HH:mm")}`;
+  return format(x, "d MMM, HH:mm", { locale: loc() });
 }
-export const day = (d: string | Date) => format(new Date(d), "d MMM", { locale: ru });
+export const day = (d: string | Date) => format(new Date(d), "d MMM", { locale: loc() });
+export const longDay = (d: Date) => format(d, "EEEE, d MMMM", { locale: loc() });
 export const num = (n: number) => n.toLocaleString("ru-RU");
 export const compact = (n: number) => new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 /** Сумма хранится в копейках или центах. */

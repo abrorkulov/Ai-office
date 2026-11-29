@@ -1,5 +1,6 @@
 "use client";
 
+import { T } from "@/shared/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import { Armchair, Pause, Play } from "lucide-react";
@@ -50,14 +51,14 @@ export function ProfilePage({ id }: { id: string }) {
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3"><span>{s.title}</span><span className="flex items-center gap-1.5"><i className="size-1.5 rounded-full" style={{ background: dep.color }} />{dep.label}</span><StatusText status={s.status} />{s.kind === "ai" && s.settings && <span className="font-mono text-[12px]">{s.settings.model}</span>}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {s.settings && <Button busy={toggle.isPending} onClick={() => toggle.mutate(!s.settings!.enabled)}>{s.settings.enabled ? <><Pause size={14} /> Пауза</> : <><Play size={14} /> Вернуть к работе</>}</Button>}
-          {s.seat !== null && <Link href={`/app/office?seat=${s.seat}`} className={buttonClass("plain")}><Armchair size={14} /> В кабинет</Link>}
+          {s.settings && <Button busy={toggle.isPending} onClick={() => toggle.mutate(!s.settings!.enabled)}>{s.settings.enabled ? <><Pause size={14} /> <T>Пауза</T></> : <><Play size={14} /> <T>Вернуть к работе</T></>}</Button>}
+          {s.seat !== null && <Link href={`/app/office?seat=${s.seat}`} className={buttonClass("plain")}><Armchair size={14} /> <T>В кабинет</T></Link>}
         </div>
       </div>
       {s.status === "setup" && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warn-soft px-5 py-3.5 text-sm text-warn">
           <span>Модель не подключена, поэтому {s.name} пока не может работать.</span>
-          {me?.role !== "member" && <Link href="/app/settings?tab=models" className="font-semibold underline underline-offset-4">Подключить модель</Link>}
+          {me?.role !== "member" && <Link href="/app/settings?tab=models" className="font-semibold underline underline-offset-4"><T>Подключить модель</T></Link>}
         </div>
       )}
       <Tabs value={tab} onChange={setTab} items={items} />
