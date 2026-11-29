@@ -1,5 +1,5 @@
 {
-  "id": "1a8501d6-2433-4380-a9e3-ffd17bf82a5b",
+  "id": "5d421dc4-360f-43ee-9d37-0e53fc0b71bc",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1154,6 +1154,75 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.floors": {
+      "name": "floors",
+      "schema": "",
+      "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n": {
+          "name": "n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "layout": {
+          "name": "layout",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "floors_org_id_organizations_id_fk": {
+          "name": "floors_org_id_organizations_id_fk",
+          "tableFrom": "floors",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "floors_org_id_n_pk": {
+          "name": "floors_org_id_n_pk",
+          "columns": [
+            "org_id",
+            "n"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "floors_n_ck": {
+          "name": "floors_n_ck",
+          "value": "\"floors\".\"n\" between 3 and 10"
+        },
+        "floors_layout_ck": {
+          "name": "floors_layout_ck",
+          "value": "\"floors\".\"layout\" in (1, 2)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.inbox": {
@@ -2935,7 +3004,7 @@
       "checkConstraints": {
         "staff_floor_ck": {
           "name": "staff_floor_ck",
-          "value": "\"staff\".\"floor\" in (1, 2)"
+          "value": "\"staff\".\"floor\" between 1 and 10"
         },
         "staff_schedule_ck": {
           "name": "staff_schedule_ck",

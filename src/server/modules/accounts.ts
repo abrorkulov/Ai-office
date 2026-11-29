@@ -11,7 +11,8 @@ import { absolute, letter, mailEnabled, sendMail } from "../mail";
 import { checkSecondFactor } from "./twofa";
 import { byUser, logEvent } from "./events";
 import { seedDemo } from "./demo";
-import { freeSeat, seatLock } from "./staff";
+import { seatLock } from "./staff";
+import { freePlace } from "./floors";
 import { AVATARS } from "@/shared/catalog";
 
 const { users, organizations, memberships, sessions, invites, staff, events, passwordResets } = schema;
@@ -159,8 +160,9 @@ export async function acceptInvite(b: z.infer<typeof acceptSchema>) {
     const uid = existing?.id ?? (await tx.insert(users).values({ email: i.email, name: b.name, passwordHash }).returning({ id: users.id }))[0].id;
     await tx.insert(memberships).values({ orgId: i.orgId, userId: uid, role: i.role }).onConflictDoNothing();
     await seatLock(tx, i.orgId);
-    const seat = await freeSeat(tx, i.orgId, 2);
-    await tx.insert(staff).values({ orgId: i.orgId, kind: "human", userId: uid, name: existing?.name ?? b.name, title: "Сотрудник", department: "ops", avatar: AVATARS[(seat ?? 0) % AVATARS.length], floor: 2, seat }).onConflictDoNothing();
+    // нет свободного стола — человек всё равно в компании, просто без места в офисе
+    const place = await freePlace(tx, i.orgId, 2), seat = place?.seat ?? null;
+    await tx.insert(staff).values({ orgId: i.orgId, kind: "human", userId: uid, name: existing?.name ?? b.name, title: "Сотрудник", department: "ops", avatar: AVATARS[(seat ?? 0) % AVATARS.length], floor: place?.floor ?? 2, seat }).onConflictDoNothing();
     await tx.insert(events).values({ orgId: i.orgId, actorType: "user", actorId: uid, actorName: existing?.name ?? b.name, type: "member.joined", subject: "Присоединился к компании" });
     return uid;
   });
@@ -316,8 +318,8 @@ export async function acceptJoin(b: z.infer<typeof joinSchema>, ip: string) {
     const [m] = await tx.insert(memberships).values({ orgId: o.id, userId: uid, role: "member" }).onConflictDoNothing().returning();
     if (!m) throw new HttpError(409, "Вы уже в этой компании. Просто войдите");
     await seatLock(tx, o.id);
-    const seat = await freeSeat(tx, o.id, 2);
-    await tx.insert(staff).values({ orgId: o.id, kind: "human", userId: uid, name: existing?.name ?? b.name, title: b.title || "Разработчик", department: "dev", avatar: AVATARS[((seat ?? 0) * 5 + 3) % AVATARS.length], floor: 2, seat });
+    const place = await freePlace(tx, o.id, 2), seat = place?.seat ?? null;
+    await tx.insert(staff).values({ orgId: o.id, kind: "human", userId: uid, name: existing?.name ?? b.name, title: b.title || "Разработчик", department: "dev", avatar: AVATARS[((seat ?? 0) * 5 + 3) % AVATARS.length], floor: place?.floor ?? 2, seat });
     await tx.insert(events).values({ orgId: o.id, actorType: "user", actorId: uid, actorName: existing?.name ?? b.name, type: "member.joined", subject: "Присоединился к разработке по ссылке команды" });
     return uid;
   });

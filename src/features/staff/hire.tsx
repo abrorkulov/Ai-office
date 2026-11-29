@@ -21,18 +21,18 @@ export function AvatarPicker({ value, onChange }: { value: string; onChange: (a:
   );
 }
 
-export function Hire({ onClose, seat, initial = "sales" }: { onClose: () => void; seat?: number; initial?: string }) {
+export function Hire({ onClose, seat, floor, initial = "sales" }: { onClose: () => void; seat?: number; floor?: number; initial?: string }) {
   const router = useRouter();
   const [tpl, setTpl] = useState(initial);
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState<AvatarId>("Female_Adult_07");
   const t = TEMPLATES.find((x) => x.id === tpl)!;
-  const hire = useAction(() => api.post<{ id: string }>("/staff", { template: tpl, name, avatar, seat }), {
+  const hire = useAction(() => api.post<{ id: string }>("/staff", { template: tpl, name, avatar, seat, floor }), {
     done: (r) => {
       onClose();
       router.push(`/app/team/${r.id}`);
     },
-    refresh: ["staff", "overview", "feed"],
+    refresh: ["staff", "overview", "feed", "floors"],
   });
   return (
     <Modal open onClose={onClose} title="Нанять ИИ-сотрудника" wide>

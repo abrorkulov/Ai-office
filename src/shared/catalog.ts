@@ -7,6 +7,8 @@ export const FLOORS = {
   2: { seats: 24, label: "2 этаж", title: "Разработка" },
 } as const;
 export type Floor = keyof typeof FLOORS;
+/** Сколько этажей может быть в здании компании. */
+export const MAX_FLOORS = 10;
 export const floorOf = (kind: "ai" | "human"): Floor => (kind === "ai" ? 1 : 2);
 export const PRESENCE = { available: "На месте", working: "Работаю", focus: "В фокусе", meeting: "На созвоне", break: "Перерыв" } as const;
 export type Presence = keyof typeof PRESENCE;

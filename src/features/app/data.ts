@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, type Json } from "@/shared/api";
+import { useT } from "@/shared/i18n";
 import type * as S from "@/server/modules/staff";
 import type * as W from "@/server/modules/work";
 import type * as A from "@/server/modules/accounts";
@@ -48,6 +49,8 @@ export const useConnections = (on = true) => useQuery(get<Connection[]>(["connec
 export const useMonitors = (staff?: string) => useQuery(get<Monitor[]>(["monitors", staff ?? ""], `/monitors${staff ? `?staff=${staff}` : ""}`, 15_000));
 export const useDocs = (q: string) => useQuery({ ...get<DocRow[]>(["docs", q], `/docs?q=${encodeURIComponent(q)}`), placeholderData: (p: DocRow[] | undefined) => p });
 export const useDoc = (id: string | null) => useQuery(get<Doc>(["doc", id ?? ""], `/docs/${id}`, undefined, !!id));
+export type FloorRow = { n: number; layout: 1 | 2; seats: number; taken: number };
+export const useFloors = () => useQuery(get<FloorRow[]>(["floors"], "/floors", 30_000));
 export const useOverview = () => useQuery(get<Overview>(["overview"], "/overview", LIVE * 2));
 export const useNotes = (id: string) => useQuery(get<Notes>(["notes", id], `/tasks/${id}/notes`, 6000));
 export const useSprints = () => useQuery(get<Sprint[]>(["sprints"], "/sprints", 20_000));
@@ -56,17 +59,17 @@ export const usePeople = () => useQuery(get<People>(["people"], "/org/people"));
 
 /** Действие: ошибку показываем сразу, списки обновляем. */
 export function useAction<V = void, R = unknown>(fn: (v: V) => Promise<R>, o: { done?: string | ((r: R, v: V) => void); refresh?: string[]; silent?: boolean } = {}) {
-  const qc = useQueryClient();
+  const qc = useQueryClient(), t = useT();
   return useMutation({
     mutationFn: fn,
     onSuccess: (r, v) => {
-      if (typeof o.done === "string") toast.success(o.done);
+      if (typeof o.done === "string") toast.success(t(o.done));
       else o.done?.(r, v);
       const keys = o.refresh;
       void qc.invalidateQueries(keys ? { predicate: (q) => keys.includes(String(q.queryKey[0])) } : undefined);
     },
     onError: (e) => {
-      if (!o.silent) toast.error(e.message);
+      if (!o.silent) toast.error(t(e.message));
     },
   });
 }

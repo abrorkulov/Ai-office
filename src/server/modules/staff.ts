@@ -1,12 +1,13 @@
 import "server-only";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { AVATARS, DEPARTMENTS, FLOORS, PRESENCE, TEMPLATES, TOOLS, type Department, type Floor, type Presence, type ToolName } from "@/shared/catalog";
+import { AVATARS, DEPARTMENTS, FLOORS, MAX_FLOORS, PRESENCE, TEMPLATES, TOOLS, type Department, type Presence, type ToolName } from "@/shared/catalog";
 import { enqueueRun, RunLimitError } from "../agent/queue";
 import { schema, tenant, type Tx } from "../db/client";
 import { HttpError, notFound } from "../http/route";
 import type { Auth } from "../security/session";
 import { byUser, logEvent } from "./events";
+import { freePlace, layoutOfFloor } from "./floors";
 
 const { staff, runs, connections, messages, approvals, tasks, events } = schema;
 
@@ -19,8 +20,9 @@ export const hireSchema = z.object({
   template: z.enum(TEMPLATES.map((t) => t.id) as [string, ...string[]]),
   name: z.string().trim().min(1, "Введите имя").max(60),
   avatar: z.enum(AVATARS),
-  /** Кабинет; не указан — первый свободный. */
+  /** Кабинет; не указан — первый свободный на любом этаже ИИ. */
   seat: z.number().int().min(0).max(FLOORS[1].seats - 1).optional(),
+  floor: z.number().int().min(1).max(MAX_FLOORS).optional(),
 });
 export const updateSchema = z
   .object({
@@ -43,13 +45,6 @@ export const updateSchema = z
   .partial()
   .strict();
 
-/** Первое свободное место на этаже. Вызывать под блокировкой seatLock. */
-export async function freeSeat(tx: Pick<Tx, "select">, orgId: string, floor: Floor): Promise<number | null> {
-  const taken = await tx.select({ seat: staff.seat }).from(staff).where(and(eq(staff.orgId, orgId), eq(staff.floor, floor), isNull(staff.archivedAt)));
-  const set = new Set(taken.map((t) => t.seat));
-  for (let i = 0; i < FLOORS[floor].seats; i++) if (!set.has(i)) return i;
-  return null;
-}
 
 const ONLINE_MS = 90_000;
 /** Два одновременных назначения не займут одно место. */
@@ -76,7 +71,7 @@ export async function listStaff(a: Auth) {
       const mine = active.filter((r) => r.staffId === s.id);
       const now = mine.find((r) => r.status === "running") ?? mine.find((r) => r.status === "queued") ?? mine[0];
       return {
-        id: s.id, kind: s.kind, userId: s.userId, name: s.name, title: s.title, department: s.department as Department, avatar: s.avatar, seat: s.seat, floor: s.floor as Floor,
+        id: s.id, kind: s.kind, userId: s.userId, name: s.name, title: s.title, department: s.department as Department, avatar: s.avatar, seat: s.seat, floor: s.floor,
         status: liveStatus(s, now?.status, a.demo), now: now ? now.prompt.slice(0, 140) : "", me: s.userId === a.userId,
       };
     });
@@ -116,14 +111,20 @@ export async function hire(a: Auth, i: z.infer<typeof hireSchema>) {
   return tenant(a.orgId, async (tx) => {
     // два одновременных найма не займут одно место
     await seatLock(tx, a.orgId);
-    const taken = i.seat !== undefined && (await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.floor, 1), eq(staff.seat, i.seat), isNull(staff.archivedAt)))).length > 0;
-    if (taken) throw new HttpError(409, "Этот кабинет уже занят");
-    const seat = i.seat ?? (await freeSeat(tx, a.orgId, 1));
-    if (seat === null) throw new HttpError(409, `На этаже ИИ заняты все ${FLOORS[1].seats} мест`);
+    let place: { floor: number; seat: number } | null;
+    if (i.seat !== undefined) {
+      const floor = i.floor ?? 1;
+      if ((await layoutOfFloor(tx, a.orgId, floor)) !== 1) throw new HttpError(400, "ИИ-сотрудники работают на этажах с кабинетами");
+      const taken = (await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.floor, floor), eq(staff.seat, i.seat), isNull(staff.archivedAt)))).length > 0;
+      if (taken) throw new HttpError(409, "Этот кабинет уже занят");
+      place = { floor, seat: i.seat };
+    } else place = await freePlace(tx, a.orgId, 1);
+    if (!place) throw new HttpError(409, "Все кабинеты заняты. Добавьте этаж в 3D-офисе");
+    const { seat, floor } = place;
     const [conn] = await tx.select().from(connections).orderBy(connections.createdAt).limit(1);
     const [s] = await tx
       .insert(staff)
-      .values({ orgId: a.orgId, kind: "ai", name: i.name, title: t.title, department: t.department, avatar: i.avatar, seat, floor: 1, instructions: t.instructions, tools: t.tools, autonomy: t.autonomy ?? "ask", effort: t.effort ?? "medium", dailyRunLimit: t.dailyRunLimit ?? 25, connectionId: conn?.id ?? null, ...(conn ? { model: conn.defaultModel } : {}) })
+      .values({ orgId: a.orgId, kind: "ai", name: i.name, title: t.title, department: t.department, avatar: i.avatar, seat, floor, instructions: t.instructions, tools: t.tools, autonomy: t.autonomy ?? "ask", effort: t.effort ?? "medium", dailyRunLimit: t.dailyRunLimit ?? 25, connectionId: conn?.id ?? null, ...(conn ? { model: conn.defaultModel } : {}) })
       .returning({ id: staff.id });
     await logEvent(tx, { ...byUser(a), type: "staff.hired", subject: `${i.name} — ${t.title}`, staffId: s.id });
     return { id: s.id };
@@ -140,8 +141,8 @@ export async function updateStaff(a: Auth, id: string, p: z.infer<typeof updateS
       if (!c) throw new HttpError(400, "Подключение не найдено");
     }
     if (p.seat !== undefined && p.seat !== cur.seat) {
-      const floor = cur.floor as Floor;
-      if (p.seat >= FLOORS[floor].seats) throw new HttpError(400, "Такого места на этаже нет");
+      const floor = cur.floor, layout = await layoutOfFloor(tx, a.orgId, floor);
+      if (!layout || p.seat >= FLOORS[layout].seats) throw new HttpError(400, "Такого места на этаже нет");
       await seatLock(tx, a.orgId);
       const [busy] = await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.floor, floor), eq(staff.seat, p.seat), isNull(staff.archivedAt)));
       if (busy) throw new HttpError(409, "Это место занято");

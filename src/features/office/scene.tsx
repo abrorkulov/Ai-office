@@ -22,7 +22,10 @@ interface Props {
   staff: StaffCard[];
   company: string;
   view: View;
+  /** Планировка этажа: геометрия, свет, мебель. */
   floor: Floor;
+  /** Номер этажа в здании: по нему выбираются сотрудники. По умолчанию совпадает с планировкой. */
+  level?: number;
   onPick?: (seat: number) => void;
   labels?: boolean;
   onReady?: () => void;
@@ -35,8 +38,9 @@ const baked = (f: Floor) =>
     throw e;
   }));
 
-export default function OfficeScene({ staff, company, view, floor, onPick, labels = true, onReady }: Props) {
-  const here = useMemo(() => staff.filter((s) => (s.floor ?? 1) === floor), [staff, floor]);
+export default function OfficeScene({ staff, company, view, floor, level = floor, onPick, labels = true, onReady }: Props) {
+  // дополнительные этажи — копии планировки: внутри сцены этаж сотрудника заменяем планировкой
+  const here = useMemo(() => staff.filter((s) => (s.floor ?? 1) === level).map((s) => ({ ...s, floor })), [staff, level, floor]);
   const [dpr, setDpr] = useState(1.5);
   const layer = useRef<HTMLDivElement>(null);
   return (

@@ -157,7 +157,7 @@ export const staff = pgTable(
     uniqueIndex("staff_user_uq").on(t.orgId, t.userId).where(sql`${t.archivedAt} is null and ${t.userId} is not null`),
     index("staff_due_idx").on(t.nextRunAt).where(sql`${t.nextRunAt} is not null`),
     foreignKey({ columns: [t.orgId, t.connectionId], foreignColumns: [connections.orgId, connections.id], name: "staff_connection_fk" }),
-    check("staff_floor_ck", sql`${t.floor} in (1, 2)`),
+    check("staff_floor_ck", sql`${t.floor} between 1 and 10`),
     check("staff_schedule_ck", sql`${t.scheduleEveryMin} is null or ${t.scheduleEveryMin} >= 15`),
   ],
 );
@@ -413,6 +413,19 @@ export const checks = pgTable(
     index("checks_monitor_idx").on(t.orgId, t.monitorId, t.at),
     foreignKey({ columns: [t.orgId, t.monitorId], foreignColumns: [monitors.orgId, monitors.id], name: "checks_monitor_fk" }).onDelete("cascade"),
   ],
+);
+
+/** Дополнительные этажи компании (3 и выше). Этажи 1 и 2 есть всегда. */
+export const floors = pgTable(
+  "floors",
+  {
+    orgId: org(),
+    n: integer("n").notNull(),
+    /** Планировка: 1 — кабинеты ИИ, 2 — открытое пространство. */
+    layout: integer("layout").notNull(),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.n] }), check("floors_n_ck", sql`${t.n} between 3 and 10`), check("floors_layout_ck", sql`${t.layout} in (1, 2)`)],
 );
 
 /** База знаний: регламенты, прайсы, ответы на частые вопросы. Пишут люди, ИИ только читает. */

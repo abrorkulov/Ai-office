@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState, type ComponentType } from "react";
 import { LayoutGroup, motion } from "motion/react";
+import { LangSwitch, useT } from "@/shared/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { BarChart3, BookOpen, Building2, CheckCheck, ChevronsUpDown, CircleDollarSign, Code2, Contact, Inbox, LogOut, Menu as MenuIcon, Plus, Search, Settings, SquareCheckBig, Users, X } from "lucide-react";
@@ -47,6 +48,7 @@ export async function logout() {
 }
 
 export function Frame({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const path = usePathname();
   const [palette, setPalette] = useState(false), [drawer, setDrawer] = useState(false), [task, setTask] = useState(false);
   const full = path === "/app/office";
@@ -86,13 +88,13 @@ export function Frame({ children }: { children: React.ReactNode }) {
           <span className="flex-1" />
           <button type="button" onClick={() => setPalette(true)} className="hidden h-8 w-56 items-center gap-2 rounded-md border border-line bg-page px-2.5 text-[12.5px] text-ink-3 hover:border-line-2 hover:text-ink-2 md:flex">
             <Search size={14} />
-            <span className="flex-1 text-left">Поиск</span>
+            <span className="flex-1 text-left">{t("Поиск")}</span>
             <kbd className="font-mono text-[11px]">Ctrl K</kbd>
           </button>
           <button type="button" aria-label="Поиск" onClick={() => setPalette(true)} className="grid size-8 place-items-center rounded-md text-ink-2 hover:bg-sunk md:hidden"><Search size={17} /></button>
           <Bell />
           <button type="button" onClick={() => setTask(true)} title="Новая задача (N)" className="flex h-8 items-center gap-1.5 rounded-md bg-ink px-2.5 text-[13px] font-medium text-white hover:bg-ink/85">
-            <Plus size={15} strokeWidth={2.2} /><span className="hidden sm:inline">Задача</span>
+            <Plus size={15} strokeWidth={2.2} /><span className="hidden sm:inline">{t("Задача")}</span>
           </button>
         </header>
 
@@ -118,12 +120,12 @@ export function Frame({ children }: { children: React.ReactNode }) {
 }
 
 function Crumbs({ path }: { path: string }) {
-  const me = useMe().data;
+  const me = useMe().data, t = useT();
   return (
     <nav aria-label="Где вы" className="flex min-w-0 items-center gap-1.5 text-[13px]">
       <span className="hidden truncate text-ink-3 sm:inline">{me?.orgName}</span>
       <span className="hidden text-line-2 sm:inline">/</span>
-      <span className="truncate font-medium">{titleOf(path)}</span>
+      <span className="truncate font-medium">{t(titleOf(path))}</span>
     </nav>
   );
 }
@@ -138,6 +140,7 @@ function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: 
       </Suspense>
       <Floors onNavigate={onNavigate} />
       <DemoNote />
+      <LangSwitch className="mb-2 w-fit" />
       <Me />
     </>
   );
@@ -145,14 +148,14 @@ function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: 
 
 function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const path = usePathname();
-  const o = useOverview().data, me = useMe().data;
+  const o = useOverview().data, me = useMe().data, t = useT();
   const active = (href: string) => (href === "/app" ? path === href : path.startsWith(href));
   return (
     <nav className="mt-3 flex-1 space-y-4 overflow-y-auto" aria-label="Разделы">
       <LayoutGroup id="nav">
         {GROUPS.map((g, gi) => (
           <div key={gi}>
-            {g.title && <p className="mb-0.5 px-2 text-[11.5px] font-medium text-ink-3">{g.title}</p>}
+            {g.title && <p className="mb-0.5 px-2 text-[11.5px] font-medium text-ink-3">{t(g.title)}</p>}
             <ul className="space-y-px">
               {g.items.filter((i) => !i.admin || me?.role !== "member").map(({ href, label, icon: Icon, count }) => {
                 const n = count === "pending" ? (o?.pending ?? 0) : count === "review" ? (o?.review ?? 0) : 0;
@@ -162,7 +165,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
                     <Link href={href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={clsx("relative flex h-[30px] items-center gap-2 rounded-md px-2 text-[13px] transition-colors", on ? "font-medium text-ink" : "text-ink-2 hover:bg-ink/[0.04] hover:text-ink")}>
                       {on && <motion.span layoutId="nav-active" transition={{ type: "spring", stiffness: 600, damping: 45 }} className="absolute inset-0 rounded-md bg-panel shadow-[0_0_0_1px_rgb(10_10_11/0.07),0_1px_2px_rgb(10_10_11/0.05)]" />}
                       <span className={clsx("relative", on ? "text-ink" : "text-ink-3")}><Icon size={15} strokeWidth={1.9} /></span>
-                      <span className="relative flex-1">{label}</span>
+                      <span className="relative flex-1">{t(label)}</span>
                       {n > 0 && <span className={clsx("tnum relative min-w-[18px] rounded px-1 text-center text-[11px] leading-[18px]", count === "pending" ? "bg-signal font-semibold text-white" : "text-ink-3")}>{n}</span>}
                     </Link>
                   </li>
@@ -178,6 +181,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Этажи: кто сейчас в офисе. Нажатие ведёт на этаж в 3D. */
 function Floors({ onNavigate }: { onNavigate?: () => void }) {
+  const t = useT();
   const staff = useStaff().data;
   const ai = staff?.filter((s) => s.kind === "ai") ?? [], people = staff?.filter((s) => s.kind === "human") ?? [];
   const rows = [
@@ -189,7 +193,7 @@ function Floors({ onNavigate }: { onNavigate?: () => void }) {
       {rows.map((f) => (
         <Link key={f.n} href={f.href} onClick={onNavigate} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] hover:bg-ink/[0.04]">
           <span className="tnum w-4 font-mono text-[11px] text-ink-3">{f.n}F</span>
-          <span className="flex-1 truncate text-ink-2">{f.title}</span>
+          <span className="flex-1 truncate text-ink-2">{t(f.title)}</span>
           <span className="flex gap-[3px]" aria-hidden>
             {f.list.slice(0, 7).map((s) => <i key={s.id} className="live-dot size-[5px]" data-live={s.status === "working" || s.status === "focus" ? 1 : 0} style={{ background: STATUS[s.status].color, color: STATUS[s.status].color }} />)}
           </span>
@@ -211,6 +215,7 @@ function CompanyName({ className }: { className?: string }) {
 }
 
 function Company() {
+  const t = useT();
   const me = useMe().data;
   const change = useAction((orgId: string) => api.post("/auth/switch", { orgId }), { done: () => openFresh("/app") });
   if (!me) return <div className="h-9" />;
@@ -222,17 +227,17 @@ function Company() {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content align="start" sideOffset={4} className={MENU}>
-          <p className="px-2 pb-1 pt-1 text-[11.5px] text-ink-3">Компании</p>
+          <p className="px-2 pb-1 pt-1 text-[11.5px] text-ink-3">{t("Компании")}</p>
           {me.orgs.map((o) => (
             <Item key={o.id} disabled={o.id === me.orgId} onSelect={() => change.mutate(o.id)}>
               <span className="grid size-5 place-items-center rounded bg-sunk text-[10.5px] font-semibold ring-1 ring-line">{o.name.trim()[0]?.toUpperCase()}</span>
               <span className="flex-1 truncate">{o.name}</span>
-              {o.id === me.orgId && <span className="text-[11.5px] text-ink-3">сейчас</span>}
+              {o.id === me.orgId && <span className="text-[11.5px] text-ink-3">{t("сейчас")}</span>}
             </Item>
           ))}
           <Menu.Separator className="my-1 h-px bg-line" />
-          <Menu.Item asChild><Link href="/app/settings" className={ITEM}>Настройки компании</Link></Menu.Item>
-          <Menu.Item asChild><a href="/register" className={ITEM}>Создать ещё одну компанию</a></Menu.Item>
+          <Menu.Item asChild><Link href="/app/settings" className={ITEM}>{t("Настройки компании")}</Link></Menu.Item>
+          <Menu.Item asChild><a href="/register" className={ITEM}>{t("Создать ещё одну компанию")}</a></Menu.Item>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
@@ -240,20 +245,21 @@ function Company() {
 }
 
 function DemoNote() {
+  const t = useT();
   const me = useMe().data;
   const [now] = useState(() => Date.now());
   if (!me?.demo || !me.demoExpiresAt) return null;
   const h = Math.max(1, Math.ceil((new Date(me.demoExpiresAt).getTime() - now) / 3600_000));
   return (
     <a href="/register" className="group mb-2 flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12px] hover:bg-ink/5" title="Пробная компания с вымышленными данными">
-      <span className="whitespace-nowrap text-ink-3">Пробный · <span className="tnum">{h} ч</span></span>
-      <span className="whitespace-nowrap font-medium text-ink group-hover:underline">Своя компания →</span>
+      <span className="whitespace-nowrap text-ink-3">{t("Пробный")} · <span className="tnum">{h} {t("ч")}</span></span>
+      <span className="whitespace-nowrap font-medium text-ink group-hover:underline">{t("Своя компания")} →</span>
     </a>
   );
 }
 
 function Me() {
-  const me = useMe().data;
+  const me = useMe().data, t = useT();
   const mine = useStaff().data?.find((s) => s.me);
   const presence = useAction((p: Presence) => api.post("/me/presence", { presence: p }), { refresh: ["staff"] });
   if (!me) return <div className="h-10" />;
@@ -263,21 +269,21 @@ function Me() {
         {mine ? <Portrait avatar={mine.avatar} name={me.userName} size={26} /> : <span className="size-[26px] rounded-full bg-line" />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12.5px] font-medium leading-tight">{me.userName}</span>
-          {mine && <span className="flex items-center gap-1 text-[11.5px] leading-tight text-ink-3"><i className="size-1.5 rounded-full" style={{ background: STATUS[mine.status].color }} />{STATUS[mine.status].label}</span>}
+          {mine && <span className="flex items-center gap-1 text-[11.5px] leading-tight text-ink-3"><i className="size-1.5 rounded-full" style={{ background: STATUS[mine.status].color }} />{t(STATUS[mine.status].label)}</span>}
         </span>
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content side="top" align="start" sideOffset={6} className={MENU}>
-          <p className="px-2 pb-1 pt-1 text-[11.5px] text-ink-3">Статус</p>
+          <p className="px-2 pb-1 pt-1 text-[11.5px] text-ink-3">{t("Статус")}</p>
           {(Object.keys(PRESENCE) as Presence[]).map((k) => (
             <Item key={k} onSelect={() => presence.mutate(k)}>
               <i className="size-1.5 rounded-full" style={{ background: STATUS[k === "available" ? "idle" : k].color }} />
-              {PRESENCE[k]}
+              {t(PRESENCE[k])}
             </Item>
           ))}
           <Menu.Separator className="my-1 h-px bg-line" />
-          {mine && <Menu.Item asChild><Link href={`/app/team/${mine.id}`} className={ITEM}>Моё рабочее место</Link></Menu.Item>}
-          <Item onSelect={() => void logout()}><LogOut size={14} /> Выйти</Item>
+          {mine && <Menu.Item asChild><Link href={`/app/team/${mine.id}`} className={ITEM}>{t("Моё рабочее место")}</Link></Menu.Item>}
+          <Item onSelect={() => void logout()}><LogOut size={14} /> {t("Выйти")}</Item>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

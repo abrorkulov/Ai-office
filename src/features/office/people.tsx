@@ -6,6 +6,7 @@ import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { StaffCard } from "@/server/modules/staff";
+import type { Floor } from "@/shared/catalog";
 import { rot } from "./layout";
 import { ROOMS2 } from "./layout2";
 import { PLANS } from "./plans";
@@ -19,7 +20,8 @@ type Place = { x: number; y: number; z: number; r: number; clip: string; typing:
 /** Где и чем занят человек. null — его нет в офисе. */
 export function placeOf(s: StaffCard): Place | null {
   if (s.seat === null) return null;
-  const floor = s.floor ?? 1;
+  // в сцене floor уже означает планировку этажа (1 — кабинеты, 2 — открытое пространство)
+  const floor: Floor = s.floor === 2 ? 2 : 1;
   const o = PLANS[floor].seats[s.seat];
   if (!o || s.status === "offline") return null;
   if (s.status === "break") {
