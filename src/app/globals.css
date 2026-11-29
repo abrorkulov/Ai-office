@@ -6,19 +6,21 @@
   --font-display: var(--ff-sans), system-ui, sans-serif;
   --font-mono: var(--ff-mono), ui-monospace, monospace;
 
-  --color-page: #f7f7f8;
+  /* «Индиго»: тёмно-синий текст и меню, фиолетово-синий бренд, у разделов свои цвета */
+  --color-page: #f4f5fb;
   --color-panel: #ffffff;
-  --color-sunk: #f4f4f5;
-  --color-ink: #0a0a0b;
-  --color-ink-2: #3f3f46;
-  --color-ink-3: #71717a;
-  --color-line: #e7e7ea;
-  --color-line-2: #d4d4d8;
+  --color-sunk: #eef0f8;
+  --color-ink: #16183d;
+  --color-ink-2: #3d4166;
+  --color-ink-3: #6b6f91;
+  --color-line: #e3e5f1;
+  --color-line-2: #cfd2e6;
 
-  --color-brand: #c2410c;
-  --color-brand-dark: #9a3412;
-  --color-brand-soft: #fff1ea;
-  --color-signal: #ff5b1f;
+  --color-brand: #5b5bd6;
+  --color-brand-dark: #4343b5;
+  --color-brand-soft: #eeeefd;
+  --color-signal: #f43f5e;
+  --color-night: #14163a;
 
   --color-ok: #15803d;
   --color-ok-soft: #e8f6ec;
@@ -39,6 +41,20 @@
 
   --animate-rise: rise 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-pulse-dot: pulse-dot 2.4s ease-out infinite;
+}
+
+/* Тёмная боковая панель: внутри неё те же классы, но светлые цвета на тёмно-синем */
+.side {
+  --color-page: #14163a;
+  --color-panel: rgb(255 255 255 / 0.09);
+  --color-sunk: rgb(255 255 255 / 0.06);
+  --color-ink: #ffffff;
+  --color-ink-2: #c9cbef;
+  --color-ink-3: #8b8fc4;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-2: rgb(255 255 255 / 0.16);
+  background: #14163a;
+  color: #fff;
 }
 
 @keyframes rise {

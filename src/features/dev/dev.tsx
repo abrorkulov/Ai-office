@@ -85,7 +85,7 @@ function SprintBoard({ sprint, tasks, meId, onOpen }: { sprint: Sprint; tasks: T
           </div>
           {sprint.goal && <p className="mt-1 text-[13px] text-ink-2">{sprint.goal}</p>}
           <div className="mt-3 flex items-center gap-3">
-            <div className="h-1.5 flex-1 rounded-full bg-sunk"><div className="h-full rounded-full bg-ink transition-[width] duration-500" style={{ width: `${(sprint.pointsDone / Math.max(1, sprint.points)) * 100}%` }} /></div>
+            <div className="h-1.5 flex-1 rounded-full bg-sunk"><div className="h-full rounded-full bg-gradient-to-r from-brand to-[#a855f7] transition-[width] duration-500" style={{ width: `${(sprint.pointsDone / Math.max(1, sprint.points)) * 100}%` }} /></div>
             <span className="tnum text-[12.5px] text-ink-2">{sprint.pointsDone} из {sprint.points} очков · {sprint.done}/{sprint.tasks} задач{sprint.bugs ? ` · ошибок: ${sprint.bugs}` : ""}</span>
           </div>
         </div>
@@ -130,7 +130,7 @@ function Burndown({ sprint }: { sprint: Sprint }) {
       <svg viewBox={`0 0 ${W} ${H + 2}`} className="block h-16 w-full overflow-visible">
         <line x1={0} y1={y(sprint.points)} x2={W} y2={H} stroke="#d4d4d8" strokeDasharray="3 3" />
         <polyline fill="none" stroke="#0a0a0b" strokeWidth="1.75" strokeLinejoin="round" points={actual.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
-        {actual.length > 0 && <circle cx={x(actual.length - 1)} cy={y(actual.at(-1)!)} r="3" fill="#ff5b1f" />}
+        {actual.length > 0 && <circle cx={x(actual.length - 1)} cy={y(actual.at(-1)!)} r="3" fill="#5b5bd6" />}
       </svg>
       <figcaption className="mt-1 flex justify-between text-[11px] text-ink-3"><span><T>Сгорание очков</T></span><span>осталось {left}</span></figcaption>
     </figure>

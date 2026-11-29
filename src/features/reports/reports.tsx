@@ -79,12 +79,12 @@ function Body({ d }: { d: Data }) {
               <div className={clsx("flex h-36 items-end", weeks.length > 20 ? "gap-px" : "gap-1.5")} role="img" aria-label="Задачи по неделям: люди и ИИ">
                 {weeks.map((w) => (
                   <div key={w.week} className="flex max-w-7 flex-1 flex-col justify-end border-b border-line" title={`Неделя с ${w.week}: ИИ ${w.ai}, люди ${w.human}`}>
-                    <span className="block rounded-t-sm bg-signal" style={{ height: `${(w.ai / wmax) * 128}px` }} />
-                    <span className={clsx("block bg-ink", !w.ai && "rounded-t-sm")} style={{ height: `${(w.human / wmax) * 128}px` }} />
+                    <span className="block rounded-t-sm bg-[#14b8a6]" style={{ height: `${(w.ai / wmax) * 128}px` }} />
+                    <span className={clsx("block bg-brand", !w.ai && "rounded-t-sm")} style={{ height: `${(w.human / wmax) * 128}px` }} />
                   </div>
                 ))}
               </div>
-              <p className="mt-3 flex gap-4 text-[12px] text-ink-3"><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-ink" /><T>Люди</T></span><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-signal" /><T>ИИ</T></span><span className="ml-auto tnum">Открыто {d.tasks.open} · на проверке {d.tasks.review}{d.tasks.overdue ? ` · просрочено ${d.tasks.overdue}` : ""}</span></p>
+              <p className="mt-3 flex gap-4 text-[12px] text-ink-3"><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-brand" /><T>Люди</T></span><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-[#14b8a6]" /><T>ИИ</T></span><span className="ml-auto tnum">Открыто {d.tasks.open} · на проверке {d.tasks.review}{d.tasks.overdue ? ` · просрочено ${d.tasks.overdue}` : ""}</span></p>
             </>
           )}
         </Panel>

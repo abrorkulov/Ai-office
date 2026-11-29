@@ -72,7 +72,7 @@ export function LangSwitch({ className, dark }: { className?: string; dark?: boo
   return (
     <div role="group" aria-label="Language" className={clsx("flex rounded-md p-0.5 text-[11.5px] font-medium", dark ? "bg-white/8 ring-1 ring-white/12" : "bg-sunk ring-1 ring-line", className)}>
       {LANGS.map((l) => (
-        <button key={l.id} type="button" title={l.name} aria-pressed={lang === l.id} onClick={() => setLang(l.id)} className={clsx("h-6 rounded px-2 transition-colors", lang === l.id ? (dark ? "bg-white text-ink" : "bg-panel text-ink shadow-sm") : dark ? "text-white/60 hover:text-white" : "text-ink-3 hover:text-ink")}>
+        <button key={l.id} type="button" title={l.name} aria-pressed={lang === l.id} onClick={() => setLang(l.id)} className={clsx("h-6 rounded px-2 transition-colors", lang === l.id ? (dark ? "bg-white text-night" : "bg-panel text-ink shadow-sm") : dark ? "text-white/60 hover:text-white" : "text-ink-3 hover:text-ink")}>
           {l.short}
         </button>
       ))}

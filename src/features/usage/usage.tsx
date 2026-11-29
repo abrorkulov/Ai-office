@@ -117,7 +117,7 @@ function Daily({ data, days, cost }: { data: Data["byDay"]; days: number; cost: 
       <div className="flex h-36 items-end gap-[2px]">
         {list.map((x, i) => (
           <div key={x.k} onMouseEnter={() => setAt(i)} className="group flex h-full flex-1 items-end">
-            <div className={clsx("w-full rounded-t-[2px] transition-colors", at === i ? "bg-signal" : "bg-ink/80")} style={{ height: `${Math.max(x.v ? 2 : 0, (x.v / max) * 100)}%` }} />
+            <div className={clsx("w-full rounded-t-[2px] transition-colors", at === i ? "bg-[#ec4899]" : "bg-gradient-to-t from-brand to-[#8b8bf0]")} style={{ height: `${Math.max(x.v ? 2 : 0, (x.v / max) * 100)}%` }} />
           </div>
         ))}
       </div>

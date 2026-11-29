@@ -100,14 +100,14 @@ function Tour() {
         {TOUR.map((x, i) => (
           <button key={x.id} role="tab" type="button" aria-selected={i === at} onClick={() => setAt(i)} className={clsx("relative h-9 shrink-0 overflow-hidden rounded-lg px-4 text-[13.5px] font-medium transition-colors", i === at ? "bg-panel text-ink shadow-sm ring-1 ring-line" : "text-ink-3 hover:text-ink")}>
             {t(x.label)}
-            {i === at && !paused && !still && <motion.span key={at} className="absolute inset-x-3 bottom-1 h-px origin-left bg-signal" initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 7, ease: "linear" }} />}
+            {i === at && !paused && !still && <motion.span key={at} className="absolute inset-x-3 bottom-1 h-px origin-left bg-brand" initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 7, ease: "linear" }} />}
           </button>
         ))}
       </div>
       <div className="mt-10 grid items-center gap-10 lg:grid-cols-[360px_1fr]">
         <AnimatePresence mode="wait">
           <motion.div key={cur.id} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.35, ease }}>
-            <p className="font-mono text-[11.5px] tracking-[0.12em] text-signal uppercase">{String(at + 1).padStart(2, "0")} / {String(TOUR.length).padStart(2, "0")}</p>
+            <p className="font-mono text-[11.5px] tracking-[0.12em] text-brand uppercase">{String(at + 1).padStart(2, "0")} / {String(TOUR.length).padStart(2, "0")}</p>
             <h3 className="mt-3 text-[30px] font-semibold leading-[1.1] tracking-[-0.03em]">{t(cur.title)}</h3>
             <p className="mt-4 text-[15.5px] leading-relaxed text-ink-2">{t(cur.text)}</p>
           </motion.div>
@@ -245,11 +245,11 @@ export function Landing({ demo }: { demo: boolean }) {
       <main>
         {/* Герой */}
         <section className="relative px-5 pt-16 pb-24 sm:px-8 sm:pt-24">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[620px] bg-[radial-gradient(60%_55%_at_50%_0%,rgb(255_91_31/0.10),transparent_70%)]" />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[620px] bg-[radial-gradient(60%_55%_at_50%_0%,rgb(91_91_214/0.16),transparent_70%)]" />
           <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,rgb(10_10_11/0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgb(10_10_11/0.045)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_60%_at_50%_10%,black,transparent)]" />
           <div className="relative mx-auto max-w-[920px] text-center">
             <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease }} className="mx-auto inline-flex items-center gap-2 rounded-full border border-line bg-panel px-3 py-1 text-[12.5px] text-ink-2 shadow-sm">
-              <span className="size-1.5 rounded-full bg-signal" />{t("CRM, задачи, команда и офис — вместе")}
+              <span className="size-1.5 rounded-full bg-brand" />{t("CRM, задачи, команда и офис — вместе")}
             </motion.p>
             <h1 className="mt-6 text-[clamp(38px,6.4vw,76px)] font-semibold leading-[1.02] tracking-[-0.05em]">
               {words.map((w, i) => (
@@ -282,7 +282,7 @@ export function Landing({ demo }: { demo: boolean }) {
               const I = Icon as typeof Globe2;
               return (
                 <Reveal key={i} delay={i * 0.08} className="px-2 py-8 sm:px-6">
-                  <I size={18} className="text-signal" />
+                  <I size={18} className="text-brand" />
                   <p className="mt-3 text-[20px] font-semibold tracking-[-0.02em]">{t(a as string)}</p>
                   <p className="mt-1 text-[13.5px] text-ink-3">{t(b as string)}</p>
                 </Reveal>
@@ -330,7 +330,7 @@ export function Landing({ demo }: { demo: boolean }) {
         <section id="clients" className="scroll-mt-16 px-5 py-28 sm:px-8">
           <div className="mx-auto grid max-w-[1200px] items-center gap-14 lg:grid-cols-2">
             <Reveal>
-              <p className="font-mono text-[11.5px] tracking-[0.12em] text-signal uppercase">{t("Клиенты")}</p>
+              <p className="font-mono text-[11.5px] tracking-[0.12em] text-brand uppercase">{t("Клиенты")}</p>
               <h2 className="mt-3 text-[clamp(28px,3.4vw,42px)] font-semibold leading-[1.08] tracking-[-0.035em]">{t("Клиент пишет в Telegram — ответ готов через минуту")}</h2>
               <p className="mt-5 text-[16px] leading-relaxed text-ink-2">{t("Сотрудник поддержки сверяется с базой знаний и готовит ответ. Вы читаете, правите при необходимости и отправляете. Переписка одной кнопкой превращается в карточку клиента.")}</p>
               <ul className="mt-7 space-y-3 text-[14.5px]">
@@ -344,12 +344,12 @@ export function Landing({ demo }: { demo: boolean }) {
         </section>
 
         {/* Офис */}
-        <section id="office" className="relative scroll-mt-16 overflow-hidden bg-[#0b0b0d] px-5 py-28 text-white sm:px-8">
-          <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-signal/20 blur-[140px]" />
+        <section id="office" className="relative scroll-mt-16 overflow-hidden bg-night px-5 py-28 text-white sm:px-8">
+          <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-brand/40 blur-[140px]" />
           <div className="relative mx-auto max-w-[1200px]">
             <div className="grid items-center gap-14 lg:grid-cols-[1fr_420px]">
               <Reveal>
-                <p className="font-mono text-[11.5px] tracking-[0.12em] text-signal uppercase">{t("Офис")}</p>
+                <p className="font-mono text-[11.5px] tracking-[0.12em] text-brand uppercase">{t("Офис")}</p>
                 <h2 className="mt-3 text-[clamp(30px,4vw,50px)] font-semibold leading-[1.04] tracking-[-0.04em]">{t("Зайдите в кабинет и посмотрите глазами сотрудника")}</h2>
                 <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-white/65">{t("Офис живой: кто работает, кто ждёт решения, кто на созвоне. Нажмите на человека, чтобы написать ему, или сядьте за его стол — на мониторе видно, чем он занят.")}</p>
                 <p className="mt-6 max-w-xl text-[15px] leading-relaxed text-white/65">{t("Команда выросла — добавьте этаж. Кабинеты для цифровых сотрудников или открытое пространство для людей, до десяти этажей.")}</p>
@@ -369,7 +369,7 @@ export function Landing({ demo }: { demo: boolean }) {
         <section id="security" className="scroll-mt-16 px-5 py-28 sm:px-8">
           <div className="mx-auto max-w-[1200px]">
             <Reveal className="max-w-2xl">
-              <p className="font-mono text-[11.5px] tracking-[0.12em] text-signal uppercase">{t("Безопасность")}</p>
+              <p className="font-mono text-[11.5px] tracking-[0.12em] text-brand uppercase">{t("Безопасность")}</p>
               <h2 className="mt-3 text-[clamp(28px,3.4vw,42px)] font-semibold leading-[1.08] tracking-[-0.035em]">{t("Данные компаний не смешиваются")}</h2>
             </Reveal>
             <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
@@ -404,8 +404,8 @@ export function Landing({ demo }: { demo: boolean }) {
 
         {/* Призыв */}
         <section className="px-5 py-24 sm:px-8">
-          <Reveal className="relative mx-auto max-w-[1200px] overflow-hidden rounded-3xl bg-ink px-8 py-16 text-center text-white sm:px-16">
-            <div aria-hidden className="pointer-events-none absolute -bottom-40 left-1/2 h-80 w-[700px] -translate-x-1/2 rounded-full bg-signal/30 blur-[120px]" />
+          <Reveal className="relative mx-auto max-w-[1200px] overflow-hidden rounded-3xl bg-night px-8 py-16 text-center text-white sm:px-16">
+            <div aria-hidden className="pointer-events-none absolute -bottom-40 left-1/2 h-80 w-[700px] -translate-x-1/2 rounded-full bg-[#ec4899]/35 blur-[120px]" />
             <h2 className="relative text-[clamp(28px,4vw,48px)] font-semibold leading-[1.05] tracking-[-0.04em]">{t("Откройте свой офис сегодня")}</h2>
             <p className="relative mx-auto mt-4 max-w-lg text-[16px] text-white/65">{t("Пять минут на настройку. Первый сотрудник выйдет на работу сразу после.")}</p>
             <div className="relative mt-8 flex flex-wrap justify-center gap-3">

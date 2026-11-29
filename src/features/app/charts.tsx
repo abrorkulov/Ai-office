@@ -5,7 +5,7 @@ import { useState } from "react";
 import { eachDayOfInterval, subDays, format } from "date-fns";
 import { day, num } from "@/shared/format";
 
-const OK = "#2f4a3c", BAD = "#ff5b1f";
+const OK = "#5b5bd6", BAD = "#f43f5e";
 
 /** Работы по дням: выполненные и неудачные. Пустые дни показаны нулём, а не пропущены. */
 export function RunsChart({ data, height = 150 }: { data: { day: string; ok: number; failed: number }[]; height?: number }) {

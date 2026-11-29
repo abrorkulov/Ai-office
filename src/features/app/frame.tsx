@@ -19,24 +19,24 @@ import { useAction, useMe, useOverview, useStaff } from "./data";
 import { Bell } from "./notifications";
 import { Palette } from "./palette";
 
-type Item = { href: string; label: string; icon: ComponentType<{ size?: number; strokeWidth?: number }>; count?: "pending" | "review"; admin?: boolean };
+type Item = { color?: string; href: string; label: string; icon: ComponentType<{ size?: number; strokeWidth?: number }>; count?: "pending" | "review"; admin?: boolean };
 const GROUPS: { title?: string; items: Item[] }[] = [
   { items: [
-    { href: "/app", label: "Сегодня", icon: Inbox },
-    { href: "/app/approvals", label: "Решения", icon: CheckCheck, count: "pending" },
-    { href: "/app/tasks", label: "Задачи", icon: SquareCheckBig, count: "review" },
+    { href: "/app", label: "Сегодня", icon: Inbox, color: "#7c7cf2" },
+    { href: "/app/approvals", label: "Решения", icon: CheckCheck, color: "#f59e0b", count: "pending" },
+    { href: "/app/tasks", label: "Задачи", icon: SquareCheckBig, color: "#22c55e", count: "review" },
   ] },
   { title: "Офис", items: [
-    { href: "/app/office", label: "3D-офис", icon: Building2 },
-    { href: "/app/dev", label: "Разработка", icon: Code2 },
-    { href: "/app/team", label: "Команда", icon: Users },
+    { href: "/app/office", label: "3D-офис", icon: Building2, color: "#14b8a6" },
+    { href: "/app/dev", label: "Разработка", icon: Code2, color: "#3b82f6" },
+    { href: "/app/team", label: "Команда", icon: Users, color: "#a855f7" },
   ] },
   { title: "Компания", items: [
-    { href: "/app/crm", label: "Клиенты", icon: Contact },
-    { href: "/app/knowledge", label: "Знания", icon: BookOpen },
-    { href: "/app/reports", label: "Отчёты", icon: BarChart3, admin: true },
-    { href: "/app/usage", label: "Расходы ИИ", icon: CircleDollarSign, admin: true },
-    { href: "/app/settings", label: "Настройки", icon: Settings },
+    { href: "/app/crm", label: "Клиенты", icon: Contact, color: "#ec4899" },
+    { href: "/app/knowledge", label: "Знания", icon: BookOpen, color: "#f97316" },
+    { href: "/app/reports", label: "Отчёты", icon: BarChart3, color: "#06b6d4", admin: true },
+    { href: "/app/usage", label: "Расходы ИИ", icon: CircleDollarSign, color: "#eab308", admin: true },
+    { href: "/app/settings", label: "Настройки", icon: Settings, color: "#94a3b8" },
   ] },
 ];
 const ALL = GROUPS.flatMap((g) => g.items);
@@ -77,7 +77,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-panel lg:flex">
-      <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col border-r border-line bg-page px-2.5 pb-2.5 pt-2.5 lg:flex">
+      <aside className="side sticky top-0 hidden h-dvh w-[236px] shrink-0 flex-col px-2.5 pb-2.5 pt-2.5 lg:flex">
         <Sidebar onSearch={() => setPalette(true)} />
       </aside>
 
@@ -93,7 +93,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           </button>
           <button type="button" aria-label="Поиск" onClick={() => setPalette(true)} className="grid size-8 place-items-center rounded-md text-ink-2 hover:bg-sunk md:hidden"><Search size={17} /></button>
           <Bell />
-          <button type="button" onClick={() => setTask(true)} title="Новая задача (N)" className="flex h-8 items-center gap-1.5 rounded-md bg-ink px-2.5 text-[13px] font-medium text-white hover:bg-ink/85">
+          <button type="button" onClick={() => setTask(true)} title="Новая задача (N)" className="flex h-8 items-center gap-1.5 rounded-md bg-brand px-2.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgb(67_67_181/0.35)] hover:bg-ink/85">
             <Plus size={15} strokeWidth={2.2} /><span className="hidden sm:inline">{t("Задача")}</span>
           </button>
         </header>
@@ -106,7 +106,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
       <Dialog.Root open={drawer} onOpenChange={setDrawer}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/25 lg:hidden" />
-          <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-line bg-page px-2.5 pb-2.5 pt-2.5 shadow-2xl lg:hidden">
+          <Dialog.Content aria-describedby={undefined} className="side fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col px-2.5 pb-2.5 pt-2.5 shadow-2xl lg:hidden">
             <Dialog.Title className="sr-only"><T>Меню</T></Dialog.Title>
             <Dialog.Close className="absolute right-2.5 top-3 grid size-8 place-items-center rounded-md text-ink-3 hover:bg-sunk" aria-label="Закрыть"><X size={17} /></Dialog.Close>
             <Sidebar onSearch={() => { setDrawer(false); setPalette(true); }} onNavigate={() => setDrawer(false)} />
@@ -140,7 +140,7 @@ function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: 
       </Suspense>
       <Floors onNavigate={onNavigate} />
       <DemoNote />
-      <LangSwitch className="mb-2 w-fit" />
+      <LangSwitch dark className="mb-2 w-fit" />
       <Me />
     </>
   );
@@ -157,14 +157,14 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
           <div key={gi}>
             {g.title && <p className="mb-0.5 px-2 text-[11.5px] font-medium text-ink-3">{t(g.title)}</p>}
             <ul className="space-y-px">
-              {g.items.filter((i) => !i.admin || me?.role !== "member").map(({ href, label, icon: Icon, count }) => {
+              {g.items.filter((i) => !i.admin || me?.role !== "member").map(({ href, label, icon: Icon, count, color = "#94a3b8" }) => {
                 const n = count === "pending" ? (o?.pending ?? 0) : count === "review" ? (o?.review ?? 0) : 0;
                 const on = active(href);
                 return (
                   <li key={href}>
-                    <Link href={href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={clsx("relative flex h-[30px] items-center gap-2 rounded-md px-2 text-[13px] transition-colors", on ? "font-medium text-ink" : "text-ink-2 hover:bg-ink/[0.04] hover:text-ink")}>
-                      {on && <motion.span layoutId="nav-active" transition={{ type: "spring", stiffness: 600, damping: 45 }} className="absolute inset-0 rounded-md bg-panel shadow-[0_0_0_1px_rgb(10_10_11/0.07),0_1px_2px_rgb(10_10_11/0.05)]" />}
-                      <span className={clsx("relative", on ? "text-ink" : "text-ink-3")}><Icon size={15} strokeWidth={1.9} /></span>
+                    <Link href={href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={clsx("relative flex h-[32px] items-center gap-2.5 rounded-lg px-1.5 text-[13px] transition-colors", on ? "font-medium text-ink" : "text-ink-2 hover:bg-ink/[0.04] hover:text-ink")}>
+                      {on && <motion.span layoutId="nav-active" transition={{ type: "spring", stiffness: 600, damping: 45 }} className="absolute inset-0 rounded-lg bg-panel" />}
+                      <span className="relative grid size-[22px] place-items-center rounded-md transition-colors" style={{ background: on ? color : `color-mix(in srgb, ${color} 22%, transparent)`, color: on ? "#fff" : color }}><Icon size={13.5} strokeWidth={2.1} /></span>
                       <span className="relative flex-1">{t(label)}</span>
                       {n > 0 && <span className={clsx("tnum relative min-w-[18px] rounded px-1 text-center text-[11px] leading-[18px]", count === "pending" ? "bg-signal font-semibold text-white" : "text-ink-3")}>{n}</span>}
                     </Link>
@@ -208,7 +208,7 @@ function CompanyName({ className }: { className?: string }) {
   const me = useMe().data;
   return (
     <span className={clsx("flex min-w-0 items-center gap-2", className)}>
-      <span className="grid size-[22px] shrink-0 place-items-center rounded-[5px] bg-ink text-[11px] font-semibold text-white">{me?.orgName.trim()[0]?.toUpperCase() ?? ""}</span>
+      <span className="grid size-[22px] shrink-0 place-items-center rounded-md bg-gradient-to-br from-brand to-[#a855f7] text-[11px] font-semibold text-white">{me?.orgName.trim()[0]?.toUpperCase() ?? ""}</span>
       <span className="truncate text-[13.5px] font-semibold">{me?.orgName}</span>
     </span>
   );

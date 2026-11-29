@@ -4,7 +4,7 @@ import { T, useT } from "@/shared/i18n";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { animate } from "motion/react";
-import { Check, ChevronRight } from "lucide-react";
+import { Bot, Check, CheckCheck, ChevronRight, Users, Wallet } from "lucide-react";
 import clsx from "clsx";
 import { DEAL_STAGES, TOOLS, type DealStage, type ToolName } from "@/shared/catalog";
 import { ago, compact, longDay, money, when } from "@/shared/format";
@@ -35,16 +35,28 @@ export function TodayPage() {
 
   return (
     <>
-      <header className="mb-7">
-        <p className="text-[13px] text-ink-3 first-letter:uppercase">{longDay(now)}</p>
-        <h1 className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.03em]">{t(greeting(now.getHours()))}{me ? `, ${me.userName.split(" ")[0]}` : ""}</h1>
+      <header className="relative mb-6 overflow-hidden rounded-2xl bg-night px-6 py-6 text-white sm:px-8 sm:py-7">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 size-72 rounded-full bg-brand/60 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-28 right-40 size-60 rounded-full bg-[#ec4899]/30 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.14] [background-image:radial-gradient(rgb(255_255_255)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div>
+            <p className="text-[13px] text-white/55 first-letter:uppercase">{longDay(now)}</p>
+            <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-[-0.03em]">{t(greeting(now.getHours()))}{me ? `, ${me.userName.split(" ")[0]}` : ""}</h1>
+            <p className="mt-2 text-[14px] text-white/70">{wait.length + review.length ? t("Ждут вас: {a} решений и {b} задач на проверке", { a: wait.length, b: review.length }) : t("Всё разобрано — команда работает сама")}</p>
+          </div>
+          <div className="flex gap-2">
+            <Link href="/app/approvals" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3.5 text-[13px] font-medium text-night shadow-sm transition hover:bg-white/90">{t("Разобрать входящие")}</Link>
+            <Link href="/app/office" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3.5 text-[13px] font-medium text-white ring-1 ring-white/15 transition hover:bg-white/15">{t("Войти в 3D")}</Link>
+          </div>
+        </div>
       </header>
 
-      <dl className="mb-8 grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-panel lg:grid-cols-4">
-        <Metric href="/app/approvals" label="Ждут решения" value={wait.length} note={t(wait.length ? "запросы от ИИ" : "всё разобрано")} accent={wait.length > 0} />
-        <Metric href="/app/office" label="ИИ работают" value={staff ? working : null} note={t("из {n} в штате", { n: ai.length })} />
-        <Metric href="/app/dev" label="Люди в сети" value={staff ? devs : null} note={t("второй этаж")} />
-        <Metric href="/app/crm" label="Сделки в работе" value={o ? compact(openDeals.reduce((s, p) => s + p.sum, 0) / 100) : null} note={o ? t("{n} сделок, ₽", { n: openDeals.reduce((s, p) => s + p.n, 0) }) : ""} />
+      <dl className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Metric href="/app/approvals" color="#f59e0b" icon={CheckCheck} label="Ждут решения" value={wait.length} note={t(wait.length ? "запросы от ИИ" : "всё разобрано")} accent={wait.length > 0} />
+        <Metric href="/app/office" color="#14b8a6" icon={Bot} label="ИИ работают" value={staff ? working : null} note={t("из {n} в штате", { n: ai.length })} />
+        <Metric href="/app/dev" color="#3b82f6" icon={Users} label="Люди в сети" value={staff ? devs : null} note={t("второй этаж")} />
+        <Metric href="/app/crm" color="#ec4899" icon={Wallet} label="Сделки в работе" value={o ? compact(openDeals.reduce((s, p) => s + p.sum, 0) / 100) : null} note={o ? t("{n} сделок, ₽", { n: openDeals.reduce((s, p) => s + p.n, 0) }) : ""} />
       </dl>
 
       {setup && <Setup connections={o.connections} agents={o.agents} canAdmin={me.role !== "member"} />}
@@ -89,12 +101,16 @@ export function TodayPage() {
   );
 }
 
-function Metric({ href, label, value, note, accent }: { href: string; label: string; value: number | string | null; note: string; accent?: boolean }) {
+function Metric({ href, label, value, note, accent, color, icon: Icon }: { href: string; label: string; value: number | string | null; note: string; accent?: boolean; color: string; icon: typeof Bot }) {
   const t = useT();
   return (
-    <Link href={href} className="group border-line p-4 hover:bg-sunk sm:p-5 [&:not(:nth-child(2n))]:border-r lg:[&:not(:last-child)]:border-r [&:nth-child(-n+2)]:border-b lg:[&:nth-child(-n+2)]:border-b-0">
-      <dt className="flex items-center justify-between text-[13px] text-ink-3">{t(label)}<ChevronRight size={14} className="opacity-0 transition-opacity group-hover:opacity-100" /></dt>
-      <dd className={clsx("mt-2 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums", accent && "text-signal")}>{typeof value === "number" ? <CountUp to={value} /> : (value ?? "·")}</dd>
+    <Link href={href} className="group relative overflow-hidden rounded-xl border border-line bg-panel p-4 transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgb(22_24_61/0.45)] sm:p-5">
+      <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: color }} />
+      <dt className="flex items-center justify-between text-[13px] text-ink-3">
+        <span className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-lg" style={{ background: `color-mix(in srgb, ${color} 14%, transparent)`, color }}><Icon size={15} strokeWidth={2.1} /></span>{t(label)}</span>
+        <ChevronRight size={14} className="opacity-0 transition-opacity group-hover:opacity-100" />
+      </dt>
+      <dd className={clsx("mt-3 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums", accent && "text-signal")}>{typeof value === "number" ? <CountUp to={value} /> : (value ?? "·")}</dd>
       <dd className="mt-2 text-[12.5px] text-ink-3">{note}</dd>
     </Link>
   );
