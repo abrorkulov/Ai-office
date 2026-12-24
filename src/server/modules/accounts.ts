@@ -114,7 +114,8 @@ export async function openDemo(token: string, until: Date) {
 
 async function makeDemo(demoExpiresAt: Date, seed?: string) {
   const db = await systemDb();
-  const passwordHash = await hashPassword(newToken());
+  // паролем в пробную компанию не входят; в витрине не тратим на него время: «-» не подойдёт ни к чему
+  const passwordHash = seed ? "-" : await hashPassword(newToken());
   const ids = await db.transaction(async (tx) => {
     if (seed) await seedIds(tx as Tx, seed);
     const [u] = await tx.insert(users).values({ email: `${newToken().slice(0, 20).toLowerCase()}@demo.invalid`, name: "Guest", passwordHash }).returning({ id: users.id });

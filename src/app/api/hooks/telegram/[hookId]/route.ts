@@ -3,7 +3,6 @@ import { kick } from "@/server/http/kick";
 import { handleTelegram } from "@/server/modules/inbox";
 import { limit } from "@/server/security/rate-limit";
 
-export const maxDuration = 300;
 
 /**
  * Вебхук Telegram. Не через route(): запрос приходит с серверов Telegram, без cookie и Origin.

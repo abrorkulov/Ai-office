@@ -5,7 +5,6 @@ import { billingEnabled, signed } from "@/server/billing/polar";
 import { kick } from "@/server/http/kick";
 import { logError } from "@/server/log";
 
-export const maxDuration = 300;
 const event = z.object({ type: z.string(), data: z.object({ id: z.string().min(1).max(100) }) });
 
 /**

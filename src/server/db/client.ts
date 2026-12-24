@@ -1,4 +1,5 @@
 import "server-only";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -63,11 +64,29 @@ const IDS = `
     return (substr(h, 1, 12) || '4' || substr(h, 14, 3) || '8' || substr(h, 18))::uuid;
   end $$;`;
 
+const SNAPSHOT = path.join(process.cwd(), ".showcase", "db.tar.gz");
+/** Слепок пустой базы с таблицами: делается перед сборкой витрины. */
+export async function saveSnapshot() {
+  await rm(SNAPSHOT, { force: true });
+  const db = (await systemDb()) as unknown as { $client: import("@electric-sql/pglite").PGlite };
+  const file = await db.$client.dumpDataDir("gzip");
+  await mkdir(path.dirname(SNAPSHOT), { recursive: true });
+  await writeFile(SNAPSHOT, Buffer.from(await file.arrayBuffer()));
+}
+
 async function connectLocal(): Promise<Db> {
   if (env().prod && !env().showcase) throw new Error("DATABASE_URL не задан: в продакшене нужна база Neon или Railway");
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle: local } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
+  // готовый слепок пустой базы открывается впятеро быстрее, чем новая: это первый вход гостя
+  const ready = env().showcase ? await readFile(SNAPSHOT).catch(() => null) : null;
+  if (ready) {
+    const client = new PGlite({ loadDataDir: new Blob([ready]) });
+    await client.waitReady;
+    g.__dbClose = () => client.close();
+    return local(client, { schema }) as unknown as Db;
+  }
   const client = new PGlite();
   if (env().showcase) await client.exec(IDS);
   const db = local(client, { schema });

@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   // SQL-миграции читаются с диска — кладём их в серверный бандл.
   // Витрине без базы нужен ещё и сам PGlite: в офис заходят и страницы, и API.
-  outputFileTracingIncludes: process.env.SHOWCASE === "true" ? { "/**/*": ["./drizzle/**/*", "./node_modules/@electric-sql/pglite/dist/*.{js,wasm,data}"] } : { "/api/**/*": ["./drizzle/**/*"] },
+  outputFileTracingIncludes: process.env.SHOWCASE === "true" ? { "/**/*": ["./drizzle/**/*", "./.showcase/*", "./node_modules/@electric-sql/pglite/dist/*.{js,wasm,data}"] } : { "/api/**/*": ["./drizzle/**/*"] },
   turbopack: {
     rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },
   },

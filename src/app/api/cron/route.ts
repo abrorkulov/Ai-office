@@ -4,7 +4,6 @@ import { env } from "@/server/env";
 import { json } from "@/server/http/route";
 import { safeEqual } from "@/server/security/crypto";
 
-export const maxDuration = 300;
 
 /** Фоновый проход для Vercel Cron. Без секрета в окружении закрыт полностью. */
 export async function GET(req: NextRequest) {

@@ -44,3 +44,6 @@ next-env.d.ts
 
 # локальные настройки Claude Code
 .claude/settings.local.json
+
+# слепок базы для витрины, делается при сборке
+/.showcase/

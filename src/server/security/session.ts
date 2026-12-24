@@ -34,6 +34,9 @@ const DAYS = 14;
 const cookieName = () => (env().prod ? "__Host-session" : "session");
 const cookieOpts = () => ({ httpOnly: true, secure: env().prod, sameSite: "lax" as const, path: "/" });
 
+/** Токен из cookie как есть, без проверки. */
+export const rawToken = async () => (await cookies()).get(cookieName())?.value ?? "";
+
 /**
  * Кто сделал запрос. Проверяется по базе каждый раз: исключённый сотрудник теряет доступ сразу.
  * cache() — не больше одного запроса к базе на один запрос клиента.
