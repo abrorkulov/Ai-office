@@ -40,7 +40,7 @@ describe("Telegram", () => {
   it("подключение, вебхук с секретом, ответ ИИ только своему клиенту и отправка один раз", async () => {
     const owner = await company("Канал");
     const me = (await currentAuth())!;
-    const ai = (await call(staffRoute.POST, { body: { template: "support", name: "Тимур", avatar: "Male_Adult_02" } })).data.id;
+    const ai = (await call(staffRoute.POST, { body: { template: "support", name: "Тимур" } })).data.id;
 
     const calls = fakeTelegram();
     expect((await call(channelsRoute.POST, { body: { token: "не токен", staffId: ai } })).status).toBe(400);
@@ -81,7 +81,7 @@ describe("Telegram", () => {
     // ответ ИИ: адресат берётся из работы; без переписки ответить нельзя
     const ctx = { orgId: me.orgId, staffId: ai, staffName: "Тимур", demo: false, trustedText: "", seenUrls: new Set<string>(), runId: run[0].id, threadId: th };
     await execute("reply_client", { text: "Тариф «Команда» — 14 900 ₽ в месяц." }, ctx);
-    await expect(execute("reply_client", { text: "x" }, { ...ctx, threadId: null })).rejects.toThrow("не связана");
+    await expect(execute("reply_client", { text: "x" }, { ...ctx, threadId: null })).rejects.toThrow("not linked");
     expect(isExternal("reply_client")).toBe(true);
     expect(isExternal("create_task")).toBe(false);
 

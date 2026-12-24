@@ -1,28 +1,25 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { DESKS } from "@/shared/plan";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { AVATARS, DEPARTMENTS, FLOORS, MAX_FLOORS, PRESENCE, TEMPLATES, TOOLS, type Department, type Presence, type ToolName } from "@/shared/catalog";
+import { DEPARTMENTS, AVATARS, COLORS, PRESENCE, SKILLS, TEMPLATES, type Department, type Avatar, type Presence, type ToolName } from "@/shared/catalog";
 import { enqueueRun, RunLimitError } from "../agent/queue";
 import { schema, tenant, type Tx } from "../db/client";
 import { HttpError, notFound } from "../http/route";
 import type { Auth } from "../security/session";
 import { byUser, logEvent } from "./events";
-import { freePlace, layoutOfFloor } from "./floors";
 
-const { staff, runs, connections, messages, approvals, tasks, events } = schema;
+const { staff, runs, connections, messages, approvals, tasks, rules, docs } = schema;
+
+// ───── Сотрудники: ИИ и люди ─────
 
 const department = z.enum(Object.keys(DEPARTMENTS) as [Department, ...Department[]]);
-const toolName = z.enum(Object.keys(TOOLS) as [ToolName, ...ToolName[]]);
+const skill = z.enum(SKILLS as [ToolName, ...ToolName[]]);
 
 export const presenceSchema = z.object({ presence: z.enum(Object.keys(PRESENCE) as [Presence, ...Presence[]]).optional() });
-
 export const hireSchema = z.object({
   template: z.enum(TEMPLATES.map((t) => t.id) as [string, ...string[]]),
   name: z.string().trim().min(1, "Введите имя").max(60),
-  avatar: z.enum(AVATARS),
-  /** Кабинет; не указан — первый свободный на любом этаже ИИ. */
-  seat: z.number().int().min(0).max(FLOORS[1].seats - 1).optional(),
-  floor: z.number().int().min(1).max(MAX_FLOORS).optional(),
 });
 export const updateSchema = z
   .object({
@@ -30,26 +27,22 @@ export const updateSchema = z
     title: z.string().trim().min(1).max(80),
     department,
     avatar: z.enum(AVATARS),
-    seat: z.number().int().min(0).max(FLOORS[2].seats - 1),
+    color: z.number().int().min(1).max(COLORS.length),
     enabled: z.boolean(),
     instructions: z.string().max(12_000),
     connectionId: z.uuid().nullable(),
     model: z.string().trim().min(1).max(100).regex(/^[\w.:/-]+$/, "Недопустимое название модели"),
     effort: z.enum(["low", "medium", "high"]),
-    tools: z.array(toolName).max(Object.keys(TOOLS).length),
+    tools: z.array(skill).max(SKILLS.length),
     autonomy: z.enum(["ask", "auto"]),
     dailyRunLimit: z.number().int().min(1).max(500),
-    scheduleEveryMin: z.number().int().min(15).max(10_080).nullable(),
-    schedulePrompt: z.string().max(4000),
   })
   .partial()
   .strict();
-
+export const ruleSchema = z.object({ text: z.string().trim().min(1, "Напишите правило").max(500) });
 
 const ONLINE_MS = 90_000;
-/** Два одновременных назначения не займут одно место. */
-export const seatLock = (tx: Pick<Tx, "execute">, orgId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`seat:${orgId}`}))`);
-
+const BUSY = ["queued", "running", "waiting"] as const;
 export type LiveStatus = "working" | "waiting" | "idle" | "paused" | "offline" | "break" | "setup" | "focus" | "meeting";
 
 function liveStatus(s: typeof staff.$inferSelect, active: string | undefined, demo: boolean): LiveStatus {
@@ -62,105 +55,128 @@ function liveStatus(s: typeof staff.$inferSelect, active: string | undefined, de
   if (active === "waiting") return "waiting";
   return !demo && !s.connectionId ? "setup" : "idle";
 }
+const urgency = sql`case ${runs.status} when 'running' then 0 when 'queued' then 1 else 2 end`;
 
 export async function listStaff(a: Auth) {
   return tenant(a.orgId, async (tx) => {
     const rows = await tx.select().from(staff).where(isNull(staff.archivedAt)).orderBy(staff.createdAt);
-    const active = await tx.select({ staffId: runs.staffId, status: runs.status, prompt: runs.prompt }).from(runs).where(inArray(runs.status, ["queued", "running", "waiting"])).orderBy(runs.createdAt).limit(500);
-    return rows.map((s) => {
-      const mine = active.filter((r) => r.staffId === s.id);
-      const now = mine.find((r) => r.status === "running") ?? mine.find((r) => r.status === "queued") ?? mine[0];
-      return {
-        id: s.id, kind: s.kind, userId: s.userId, name: s.name, title: s.title, department: s.department as Department, avatar: s.avatar, seat: s.seat, floor: s.floor,
-        status: liveStatus(s, now?.status, a.demo), now: now ? now.prompt.slice(0, 140) : "", me: s.userId === a.userId,
-      };
-    });
+    const active = await tx.select({ staffId: runs.staffId, status: runs.status }).from(runs).where(inArray(runs.status, [...BUSY])).orderBy(urgency).limit(500);
+    return rows.map((s) => ({
+      id: s.id, kind: s.kind, name: s.name, title: s.title, department: s.department as Department, avatar: s.avatar as Avatar, color: s.color,
+      lead: s.kind === "ai" && s.tools.includes("delegate_task"), model: s.kind === "ai" ? s.model : null, status: liveStatus(s, active.find((r) => r.staffId === s.id)?.status, a.demo), me: s.userId === a.userId,
+    }));
   });
 }
 export type StaffCard = Awaited<ReturnType<typeof listStaff>>[number];
+
+/** Главная: команда и всё, чем она занята сейчас. Запрашивается часто, поэтому только нужное. */
+export async function overview(a: Auth) {
+  const people = await listStaff(a);
+  return tenant(a.orgId, async (tx) => {
+    const jobs = await tx
+      .select({ id: tasks.id, number: tasks.number, title: tasks.title, status: tasks.status, plan: tasks.plan, staffId: tasks.assigneeId, parentId: tasks.parentId, trouble: tasks.trouble, updatedAt: tasks.updatedAt })
+      .from(tasks).where(or(inArray(tasks.status, ["running", "review"]), and(eq(tasks.status, "todo"), sql`${tasks.trouble} <> ''`))).orderBy(desc(tasks.updatedAt)).limit(80);
+    const asks = await tx.select({ id: approvals.id, staffId: approvals.staffId, taskId: runs.taskId, summary: approvals.summary }).from(approvals).innerJoin(runs, eq(runs.id, approvals.runId)).where(eq(approvals.status, "pending")).orderBy(approvals.createdAt).limit(50);
+    const [today] = await tx.select({ ready: sql<number>`(count(*) filter (where ${tasks.status} in ('review', 'done')))::int` }).from(tasks).where(and(gte(tasks.updatedAt, sql`now() - interval '24 hours'`), isNull(tasks.parentId)));
+    // подсказка «с чего начать» исчезает, когда у компании появилась первая задача
+    const [any] = await tx.select({ id: tasks.id }).from(tasks).limit(1);
+    return { staff: people, tasks: jobs, approvals: asks, readyToday: today.ready, started: !!any };
+  });
+}
 
 export async function getStaff(a: Auth, id: string) {
   return tenant(a.orgId, async (tx) => {
     const [s] = await tx.select().from(staff).where(and(eq(staff.id, id), isNull(staff.archivedAt)));
     if (!s) throw notFound("Сотрудник не найден");
-    const [active] = await tx.select({ status: runs.status }).from(runs).where(and(eq(runs.staffId, id), inArray(runs.status, ["queued", "running", "waiting"]))).orderBy(sql`case ${runs.status} when 'running' then 0 when 'queued' then 1 else 2 end`).limit(1);
+    const [active] = await tx.select({ status: runs.status }).from(runs).where(and(eq(runs.staffId, id), inArray(runs.status, [...BUSY]))).orderBy(urgency).limit(1);
     const month = new Date(Date.now() - 30 * 864e5);
-    const [totals] = await tx
-      .select({
-        runs: sql<number>`count(*)::int`, ok: sql<number>`(count(*) filter (where ${runs.status} = 'succeeded'))::int`,
-        failed: sql<number>`(count(*) filter (where ${runs.status} = 'failed'))::int`,
-        tokens: sql<number>`coalesce(sum(${runs.tokensIn} + ${runs.tokensOut}), 0)::int`,
-        today: sql<number>`(count(*) filter (where ${runs.createdAt} > now() - interval '1 day'))::int`,
-      })
+    const [work] = await tx
+      .select({ tokens: sql<number>`coalesce(sum(${runs.tokensIn} + ${runs.tokensOut}), 0)::bigint`.mapWith(Number), today: sql<number>`(count(*) filter (where ${runs.createdAt} > now() - interval '1 day'))::int` })
       .from(runs).where(and(eq(runs.staffId, id), gte(runs.createdAt, month)));
-    const daily = await tx
-      .select({ day: sql<string>`to_char(date_trunc('day', ${runs.createdAt}), 'YYYY-MM-DD')`, ok: sql<number>`(count(*) filter (where ${runs.status} = 'succeeded'))::int`, failed: sql<number>`(count(*) filter (where ${runs.status} = 'failed'))::int` })
-      .from(runs).where(and(eq(runs.staffId, id), gte(runs.createdAt, new Date(Date.now() - 14 * 864e5)))).groupBy(sql`1`).orderBy(sql`1`);
-    const admin = a.role !== "member";
+    const [counts] = await tx
+      .select({ total: sql<number>`count(*)::int`, accepted: sql<number>`(count(*) filter (where ${tasks.status} = 'done'))::int` })
+      .from(tasks).where(and(eq(tasks.assigneeId, id), gte(tasks.createdAt, month)));
+    const [files] = await tx.select({ n: sql<number>`count(*)::int` }).from(docs).where(eq(docs.staffId, id));
+    const [returns] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.events).where(and(eq(schema.events.staffId, id), eq(schema.events.type, "task.return"), gte(schema.events.createdAt, month)));
+    const list = await tx.select({ id: rules.id, text: rules.text, createdBy: rules.createdBy, taskId: rules.taskId, at: rules.createdAt }).from(rules).where(eq(rules.staffId, id)).orderBy(desc(rules.createdAt)).limit(100);
     return {
-      id: s.id, kind: s.kind, name: s.name, title: s.title, department: s.department as Department, avatar: s.avatar, seat: s.seat, me: s.userId === a.userId,
-      status: liveStatus(s, active?.status, a.demo), totals, daily, tools: s.tools as ToolName[], autonomy: s.autonomy,
+      id: s.id, kind: s.kind, name: s.name, title: s.title, department: s.department as Department, avatar: s.avatar as Avatar, color: s.color, me: s.userId === a.userId,
+      status: liveStatus(s, active?.status, a.demo), stats: { ...counts, returned: returns.n, files: files.n, tokens: work.tokens, today: work.today },
+      tools: s.tools as ToolName[], autonomy: s.autonomy, rules: list,
       // настройки видят только те, кто может их менять
-      settings: admin && s.kind === "ai" ? { enabled: s.enabled, instructions: s.instructions, connectionId: s.connectionId, model: s.model, effort: s.effort, dailyRunLimit: s.dailyRunLimit, scheduleEveryMin: s.scheduleEveryMin, schedulePrompt: s.schedulePrompt } : null,
+      settings: a.role !== "member" && s.kind === "ai" ? { enabled: s.enabled, instructions: s.instructions, connectionId: s.connectionId, model: s.model, effort: s.effort, dailyRunLimit: s.dailyRunLimit } : null,
     };
   });
+}
+
+/** Цвет, который в компании встречается реже всего: соседи по списку не сливаются. */
+async function freshColor(tx: Tx) {
+  const used = await tx.select({ color: staff.color }).from(staff).where(and(isNull(staff.archivedAt), isNotNull(staff.color)));
+  const count = (n: number) => used.filter((u) => u.color === n).length;
+  return COLORS.map((_, i) => i + 1).reduce((best, n) => (count(n) < count(best) ? n : best), 1);
 }
 
 export async function hire(a: Auth, i: z.infer<typeof hireSchema>) {
   const t = TEMPLATES.find((x) => x.id === i.template)!;
   return tenant(a.orgId, async (tx) => {
-    // два одновременных найма не займут одно место
-    await seatLock(tx, a.orgId);
-    let place: { floor: number; seat: number } | null;
-    if (i.seat !== undefined) {
-      const floor = i.floor ?? 1;
-      if ((await layoutOfFloor(tx, a.orgId, floor)) !== 1) throw new HttpError(400, "ИИ-сотрудники работают на этажах с кабинетами");
-      const taken = (await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.floor, floor), eq(staff.seat, i.seat), isNull(staff.archivedAt)))).length > 0;
-      if (taken) throw new HttpError(409, "Этот кабинет уже занят");
-      place = { floor, seat: i.seat };
-    } else place = await freePlace(tx, a.orgId, 1);
-    if (!place) throw new HttpError(409, "Все кабинеты заняты. Добавьте этаж в 3D-офисе");
-    const { seat, floor } = place;
+    // два найма сразу не займут одно последнее место
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hire:${a.orgId}`}))`);
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(staff).where(and(eq(staff.kind, "ai"), isNull(staff.archivedAt)));
+    if (n >= a.keepFloors * DESKS) throw new HttpError(409, "Все места на ваших этажах заняты. Добавьте этаж");
+    const color = await freshColor(tx);
     const [conn] = await tx.select().from(connections).orderBy(connections.createdAt).limit(1);
     const [s] = await tx
       .insert(staff)
-      .values({ orgId: a.orgId, kind: "ai", name: i.name, title: t.title, department: t.department, avatar: i.avatar, seat, floor, instructions: t.instructions, tools: t.tools, autonomy: t.autonomy ?? "ask", effort: t.effort ?? "medium", dailyRunLimit: t.dailyRunLimit ?? 25, connectionId: conn?.id ?? null, ...(conn ? { model: conn.defaultModel } : {}) })
-      .returning({ id: staff.id });
+      .values({ orgId: a.orgId, kind: "ai", name: i.name, title: t.title, department: t.department, avatar: t.avatar, color, instructions: t.instructions, tools: t.tools, autonomy: t.autonomy ?? "ask", effort: t.effort ?? "medium", dailyRunLimit: t.dailyRunLimit ?? 25, connectionId: conn?.id ?? null, ...(conn ? { model: conn.defaultModel } : {}) })
+      .returning({ id: staff.id, color: staff.color });
     await logEvent(tx, { ...byUser(a), type: "staff.hired", subject: `${i.name} — ${t.title}`, staffId: s.id });
-    return { id: s.id };
+    return s;
   });
 }
 
+const HUMAN_FIELDS = ["name", "title", "department"];
 export async function updateStaff(a: Auth, id: string, p: z.infer<typeof updateSchema>) {
   return tenant(a.orgId, async (tx) => {
     const [cur] = await tx.select().from(staff).where(and(eq(staff.id, id), isNull(staff.archivedAt))).for("update");
     if (!cur) throw notFound("Сотрудник не найден");
-    if (cur.kind === "human" && Object.keys(p).some((k) => !["name", "title", "department", "avatar", "seat"].includes(k))) throw new HttpError(400, "У человека нет настроек ИИ");
+    if (cur.kind === "human" && Object.keys(p).some((k) => !HUMAN_FIELDS.includes(k))) throw new HttpError(400, "У человека нет настроек ИИ");
     if (p.connectionId) {
       const [c] = await tx.select({ id: connections.id }).from(connections).where(eq(connections.id, p.connectionId));
       if (!c) throw new HttpError(400, "Подключение не найдено");
     }
-    if (p.seat !== undefined && p.seat !== cur.seat) {
-      const floor = cur.floor, layout = await layoutOfFloor(tx, a.orgId, floor);
-      if (!layout || p.seat >= FLOORS[layout].seats) throw new HttpError(400, "Такого места на этаже нет");
-      await seatLock(tx, a.orgId);
-      const [busy] = await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.floor, floor), eq(staff.seat, p.seat), isNull(staff.archivedAt)));
-      if (busy) throw new HttpError(409, "Это место занято");
-    }
-    const every = p.scheduleEveryMin === undefined ? cur.scheduleEveryMin : p.scheduleEveryMin;
-    const reschedule = p.scheduleEveryMin !== undefined && p.scheduleEveryMin !== cur.scheduleEveryMin;
-    await tx.update(staff).set({ ...p, ...(reschedule ? { nextRunAt: every ? new Date(Date.now() + every * 60_000) : null } : {}) }).where(eq(staff.id, id));
-    await logEvent(tx, { ...byUser(a), type: "staff.updated", subject: `Настройки: ${p.name ?? cur.name} (${Object.keys(p).join(", ")})`, staffId: id, audit: true });
+    await tx.update(staff).set(p).where(eq(staff.id, id));
+    await logEvent(tx, { ...byUser(a), type: "staff.updated", subject: p.name ?? cur.name, staffId: id, audit: true });
+  });
+}
+
+/** Правила сотрудника: коротко, что учитывать всегда. Их читает модель перед каждой задачей. */
+export async function addRule(a: Auth, id: string, text: string) {
+  return tenant(a.orgId, async (tx) => {
+    const [s] = await tx.select({ kind: staff.kind, name: staff.name }).from(staff).where(and(eq(staff.id, id), isNull(staff.archivedAt)));
+    if (s?.kind !== "ai") throw notFound("ИИ-сотрудник не найден");
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(rules).where(eq(rules.staffId, id));
+    if (n >= 40) throw new HttpError(409, "Уже 40 правил. Удалите устаревшие");
+    const [r] = await tx.insert(rules).values({ orgId: a.orgId, staffId: id, text, createdBy: a.userName }).returning({ id: rules.id });
+    await logEvent(tx, { ...byUser(a), type: "rule.added", subject: `${s.name}: ${text}`, staffId: id, audit: true });
+    return r;
+  });
+}
+export async function deleteRule(a: Auth, id: string, ruleId: string) {
+  await tenant(a.orgId, async (tx) => {
+    const [r] = await tx.delete(rules).where(and(eq(rules.id, ruleId), eq(rules.staffId, id))).returning({ text: rules.text });
+    if (!r) throw notFound("Правило не найдено");
+    await logEvent(tx, { ...byUser(a), type: "rule.deleted", subject: r.text, staffId: id, audit: true });
   });
 }
 
 export async function fire(a: Auth, id: string) {
   return tenant(a.orgId, async (tx) => {
-    const [s] = await tx.update(staff).set({ archivedAt: new Date(), seat: null, enabled: false, nextRunAt: null, scheduleEveryMin: null }).where(and(eq(staff.id, id), eq(staff.kind, "ai"), isNull(staff.archivedAt))).returning({ name: staff.name });
+    const [s] = await tx.update(staff).set({ archivedAt: new Date(), color: null, enabled: false }).where(and(eq(staff.id, id), eq(staff.kind, "ai"), isNull(staff.archivedAt))).returning({ name: staff.name });
     if (!s) throw notFound("ИИ-сотрудник не найден");
     await tx.update(runs).set({ status: "cancelled", finishedAt: new Date(), lockedUntil: null }).where(and(eq(runs.staffId, id), inArray(runs.status, ["queued", "running", "waiting"])));
-    await tx.update(approvals).set({ status: "rejected", comment: "Сотрудник уволен", decidedAt: new Date() }).where(and(eq(approvals.staffId, id), inArray(approvals.status, ["pending", "approved"])));
+    await tx.update(approvals).set({ status: "rejected", comment: "The employee was let go", decidedAt: new Date() }).where(and(eq(approvals.staffId, id), inArray(approvals.status, ["pending", "approved"])));
     await tx.update(tasks).set({ status: "todo", updatedAt: new Date() }).where(and(eq(tasks.assigneeId, id), eq(tasks.status, "running")));
+    await tx.update(schema.schedules).set({ enabled: false, lastError: "The employee was let go" }).where(eq(schema.schedules.staffId, id));
     await tx.update(schema.monitors).set({ enabled: false }).where(eq(schema.monitors.staffId, id));
     await logEvent(tx, { ...byUser(a), type: "staff.fired", subject: s.name, audit: true });
   });
@@ -187,8 +203,8 @@ export async function sendChat(a: Auth, id: string, text: string) {
     }
     const prev = (await tx.select().from(messages).where(eq(messages.staffId, id)).orderBy(desc(messages.createdAt)).limit(10)).reverse();
     await tx.insert(messages).values({ orgId: a.orgId, staffId: id, author: "user", authorName: a.userName, text });
-    const context = prev.filter((m) => m.author !== "system").map((m) => `${m.author === "user" ? m.authorName || "Руководитель" : s.name}: ${m.text.slice(0, 1500)}`).join("\n");
-    const prompt = `${context ? `Недавняя переписка:\n${context}\n\n` : ""}Новое сообщение от ${a.userName}:\n${text}`;
+    const context = prev.filter((m) => m.author !== "system").map((m) => `${m.author === "user" ? m.authorName || "Manager" : s.name}: ${m.text.slice(0, 1500)}`).join("\n");
+    const prompt = `${context ? `Recent messages:\n${context}\n\n` : ""}New message from ${a.userName}:\n${text}`;
     try {
       return { runId: await enqueueRun(tx, { orgId: a.orgId, staffId: id, trigger: "chat", prompt, trusted: [...prev.filter((m) => m.author === "user").map((m) => m.text), text].join("\n") }) };
     } catch (e) {
@@ -198,21 +214,13 @@ export async function sendChat(a: Auth, id: string, text: string) {
   });
 }
 
-export async function staffRuns(a: Auth, id: string) {
-  return tenant(a.orgId, (tx) =>
-    tx
-      .select({ id: runs.id, trigger: runs.trigger, status: runs.status, prompt: sql<string>`left(${runs.prompt}, 400)`, output: runs.output, error: runs.error, model: runs.model, steps: runs.steps, tokensIn: runs.tokensIn, tokensOut: runs.tokensOut, createdAt: runs.createdAt, startedAt: runs.startedAt, finishedAt: runs.finishedAt })
-      .from(runs).where(eq(runs.staffId, id)).orderBy(desc(runs.createdAt)).limit(40),
-  );
-}
-
 export async function cancelRun(a: Auth, runId: string) {
   return tenant(a.orgId, async (tx) => {
     const [r] = await tx.update(runs).set({ status: "cancelled", finishedAt: new Date(), lockedUntil: null }).where(and(eq(runs.id, runId), inArray(runs.status, ["queued", "running", "waiting"]))).returning();
     if (!r) throw new HttpError(409, "Работа уже завершена");
-    await tx.update(approvals).set({ status: "rejected", comment: "Работа отменена", decidedAt: new Date(), decidedBy: a.userId }).where(and(eq(approvals.runId, runId), inArray(approvals.status, ["pending", "approved"])));
+    await tx.update(approvals).set({ status: "rejected", comment: "The work was cancelled", decidedAt: new Date(), decidedBy: a.userId }).where(and(eq(approvals.runId, runId), inArray(approvals.status, ["pending", "approved"])));
     if (r.taskId) await tx.update(tasks).set({ status: "todo", updatedAt: new Date() }).where(and(eq(tasks.id, r.taskId), eq(tasks.status, "running")));
-    await logEvent(tx, { ...byUser(a), type: "run.cancelled", subject: "Работа остановлена", staffId: r.staffId });
+    await logEvent(tx, { ...byUser(a), type: "run.cancelled", subject: "", staffId: r.staffId });
   });
 }
 
@@ -221,12 +229,4 @@ export async function cancelRun(a: Auth, runId: string) {
 export async function heartbeat(a: Auth, presence?: Presence) {
   if (!a.staffId) return;
   await tenant(a.orgId, (tx) => tx.update(staff).set({ lastSeenAt: new Date(), ...(presence ? { presence } : {}) }).where(eq(staff.id, a.staffId!)));
-}
-
-export async function staffFeed(a: Auth, id?: string) {
-  return tenant(a.orgId, (tx) =>
-    tx
-      .select({ id: events.id, actorType: events.actorType, actorName: events.actorName, type: events.type, subject: events.subject, staffId: events.staffId, at: events.createdAt })
-      .from(events).where(and(id ? eq(events.staffId, id) : undefined, eq(events.audit, false))).orderBy(desc(events.createdAt)).limit(40),
-  );
 }

@@ -72,7 +72,7 @@ describe("база знаний", () => {
     // чужая компания: тот же id не находится
     const other = await company("Другая");
     const o = (await currentAuth())!;
-    await expect(execute("search_docs", { query: "", id }, { ...ctx, orgId: o.orgId, staffId: o.staffId! })).rejects.toThrow("не найден");
+    await expect(execute("search_docs", { query: "", id }, { ...ctx, orgId: o.orgId, staffId: o.staffId! })).rejects.toThrow("not found");
     // инструмент без разрешения сотруднику недоступен
     expect(prepareCall("search_docs", { query: "x" }, ["list_tasks"]).ok).toBe(false);
     void own; void other;

@@ -8,6 +8,7 @@ export class ApiError extends Error {
     public fields: Record<string, string[]> = {},
   ) {
     super(message);
+    this.name = "ApiError";
   }
 }
 
@@ -25,6 +26,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = (await res.json().catch(() => ({}))) as { error?: string; fields?: Record<string, string[]> };
   if (!res.ok) {
     if (res.status === 401 && location.pathname.startsWith("/app")) openFresh("/login");
+    // тариф закончился, пока страница была открыта: показать экран оплаты
+    if (res.status === 402 && location.pathname.startsWith("/app")) openFresh("/app");
     const first = data.fields && Object.values(data.fields).flat()[0];
     throw new ApiError(first ?? data.error ?? "Что-то пошло не так", res.status, data.fields);
   }

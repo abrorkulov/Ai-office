@@ -1,17 +1,15 @@
 import clsx from "clsx";
 
-// Отдельно от kit.tsx: классы нужны и серверным страницам.
-export type Look = "primary" | "plain" | "ghost" | "danger";
+export type Look = "ink" | "go" | "stop" | "paper" | "soft" | "ghost" | "sun";
 const LOOK: Record<Look, string> = {
-  primary: "bg-brand text-white shadow-[0_1px_2px_rgb(67_67_181/0.35),inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-brand-dark",
-  plain: "bg-panel text-ink border border-line-2 shadow-[0_1px_1px_rgb(10_10_11/0.04)] hover:bg-sunk",
-  ghost: "text-ink-2 hover:bg-sunk hover:text-ink",
-  danger: "bg-panel text-bad border border-line-2 hover:border-bad/40 hover:bg-bad-soft",
+  ink: "bg-ink text-ground hover:bg-ink/85",
+  go: "bg-go text-ground hover:bg-go/85",
+  stop: "bg-stop text-ground hover:bg-stop/85",
+  paper: "border border-ink/55 text-ink hover:bg-ink hover:text-ground",
+  soft: "bg-ground-2 text-ink hover:bg-line-2",
+  ghost: "text-ink hover:bg-ink/7",
+  sun: "bg-sun text-ground hover:bg-sun/85",
 };
-export const buttonClass = (look: Look = "plain", size: "sm" | "md" | "lg" = "md", extra?: string) =>
-  clsx(
-    "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[color,background-color,border-color,transform,box-shadow] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none select-none",
-    size === "sm" ? "h-7 px-2.5 text-[12.5px]" : size === "lg" ? "h-10 px-4 text-[14px]" : "h-8 px-3 text-[13px]",
-    LOOK[look],
-    extra,
-  );
+const SIZE = { sm: "h-9 px-3.5 text-sm rounded-sm", md: "h-11 px-5 text-base rounded-md", lg: "h-13 px-6 text-[17px] rounded-md" };
+export const buttonClass = (look: Look = "ink", size: keyof typeof SIZE = "md", className?: string) =>
+  clsx("inline-flex shrink-0 items-center justify-center gap-2 font-semibold whitespace-nowrap transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45", LOOK[look], SIZE[size], className);

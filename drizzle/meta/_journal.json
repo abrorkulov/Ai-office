@@ -5,15 +5,29 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1795931027195,
+      "when": 1798010756941,
       "tag": "0000_init",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1795931028775,
+      "when": 1798010760137,
       "tag": "0001_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798017037177,
+      "tag": "0002_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798019869148,
+      "tag": "0003_plans",
       "breakpoints": true
     }
   ]

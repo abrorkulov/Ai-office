@@ -47,12 +47,29 @@ async function connectPg(url: string): Promise<Db> {
   return drizzle(pool, { schema });
 }
 
+/**
+ * Для витрины: внутри транзакции с app.seed номера записей выводятся из него по порядку, иначе они случайные.
+ * Функция перекрывает системную, поэтому создаётся до таблиц.
+ */
+const IDS = `
+  set search_path = public, pg_catalog;
+  create function public.gen_random_uuid() returns uuid language plpgsql volatile as $$
+  declare seed text := current_setting('app.seed', true); n int; h text;
+  begin
+    if coalesce(seed, '') = '' then return pg_catalog.gen_random_uuid(); end if;
+    n := current_setting('app.seed_n')::int + 1;
+    perform set_config('app.seed_n', n::text, true);
+    h := md5(seed || ':' || n);
+    return (substr(h, 1, 12) || '4' || substr(h, 14, 3) || '8' || substr(h, 18))::uuid;
+  end $$;`;
+
 async function connectLocal(): Promise<Db> {
-  if (env().prod) throw new Error("DATABASE_URL не задан: в продакшене нужна база Neon или Railway");
+  if (env().prod && !env().showcase) throw new Error("DATABASE_URL не задан: в продакшене нужна база Neon или Railway");
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle: local } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
   const client = new PGlite();
+  if (env().showcase) await client.exec(IDS);
   const db = local(client, { schema });
   await migrate(db, { migrationsFolder: MIGRATIONS });
   g.__dbClose = () => client.close();
@@ -98,6 +115,9 @@ export async function runMigrations() {
   try {
     // одно соединение на весь прогон — блокировка не даст двум экземплярам мигрировать одновременно
     await pool.query("select pg_advisory_lock(727501)");
+    // в базе с локалью C поиск не различает «Скидка» и «скидка»: лучше узнать об этом до запуска
+    const { rows } = await pool.query<{ ok: boolean }>("select lower('Я') = 'я' as ok");
+    if (!rows[0].ok) throw new Error("База создана с локалью C, поиск по-русски в ней не работает. Создайте базу с локалью C.UTF-8 или en_US.UTF-8");
     await migrate(drizzle(pool, { schema }), { migrationsFolder: MIGRATIONS });
   } finally {
     await pool.end();

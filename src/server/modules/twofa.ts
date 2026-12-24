@@ -47,7 +47,7 @@ export async function enable2fa(a: Auth, code: string) {
   const codes = Array.from({ length: 8 }, () => randomBytes(5).toString("hex").toUpperCase().replace(/(.{5})/, "$1-"));
   await db.transaction(async (tx) => {
     await tx.update(users).set({ totpEnc: u.pending, totpPendingEnc: null, totpLastStep: step, recoveryHashes: codes.map(hash) }).where(eq(users.id, a.userId));
-    await tx.insert(events).values({ orgId: a.orgId, actorType: "user", actorId: a.userId, actorName: a.userName, type: "2fa.enabled", subject: "Включён двухфакторный вход", audit: true });
+    await tx.insert(events).values({ orgId: a.orgId, actorType: "user", actorId: a.userId, actorName: a.userName, type: "2fa.enabled", subject: "", audit: true });
   });
   await endOtherSessions(a.userId, a.sessionId);
   return { recovery: codes };
@@ -82,6 +82,6 @@ export async function disable2fa(a: Auth, password: string, code: string) {
   if (!(await checkSecondFactor(a.userId, code))) throw new HttpError(400, "Неверный код", { code: ["Неверный код"] });
   await db.transaction(async (tx) => {
     await tx.update(users).set({ totpEnc: null, totpPendingEnc: null, totpLastStep: 0, recoveryHashes: [] }).where(eq(users.id, a.userId));
-    await tx.insert(events).values({ orgId: a.orgId, actorType: "user", actorId: a.userId, actorName: a.userName, type: "2fa.disabled", subject: "Выключен двухфакторный вход", audit: true });
+    await tx.insert(events).values({ orgId: a.orgId, actorType: "user", actorId: a.userId, actorName: a.userName, type: "2fa.disabled", subject: "", audit: true });
   });
 }

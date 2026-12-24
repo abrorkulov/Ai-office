@@ -2,32 +2,22 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import clsx from "clsx";
-import { EN, UZ } from "./i18n-dict";
+import { lang as read, type Lang } from "./format";
+import { EN, RU, UZ } from "./i18n-dict";
 
 /**
- * Три языка интерфейса: русский (исходный текст), узбекский (латиница) и английский.
- * Ключ перевода — сам русский текст: без перевода показывается он, ничего не ломается.
- * Выбор хранится в браузере; при первом визите — язык браузера.
+ * Три языка интерфейса: английский (основной), русский и узбекский (латиница).
+ * Ключ перевода — исходный русский текст; надписи, которые хранятся в базе по-английски (должности, сводки), переводятся обратно. Пока человек не выбрал язык сам, интерфейс английский.
  */
-export type Lang = "ru" | "uz" | "en";
+export type { Lang };
 export const LANGS: { id: Lang; short: string; name: string }[] = [
-  { id: "uz", short: "UZ", name: "Oʻzbekcha" },
-  { id: "ru", short: "RU", name: "Русский" },
   { id: "en", short: "EN", name: "English" },
+  { id: "ru", short: "RU", name: "Русский" },
+  { id: "uz", short: "UZ", name: "O‘zbekcha" },
 ];
-const DICT: Record<Lang, Record<string, string>> = { ru: {}, uz: UZ, en: EN };
+const DICT: Record<Lang, Record<string, string>> = { ru: RU, uz: UZ, en: EN };
 const KEY = "shtat-lang";
 
-function read(): Lang {
-  try {
-    const v = localStorage.getItem(KEY);
-    if (v === "ru" || v === "uz" || v === "en") return v;
-    const nav = navigator.language.slice(0, 2);
-    return nav === "uz" ? "uz" : nav === "ru" ? "ru" : nav === "en" ? "en" : "ru";
-  } catch {
-    return "ru";
-  }
-}
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
@@ -43,13 +33,20 @@ const subscribe = (fn: () => void) => {
 function fill(s: string, vars?: Record<string, string | number>) {
   return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
 }
-export const translate = (lang: Lang, ru: string, vars?: Record<string, string | number>) => fill(DICT[lang][ru] ?? ru, vars);
+export function translate(lang: Lang, ru: string, vars?: Record<string, string | number>) {
+  const known = DICT[lang][ru];
+  if (known) return fill(known, vars);
+  // сообщения сервера с числом, названием или доменом внутри: «В компании уже 50 …» → «В компании уже {0} …»
+  const found: string[] = [];
+  const pattern = DICT[lang][ru.replace(/«[^»]*»|@[\w.-]+|\d+/g, (x) => `{${found.push(x) - 1}}`)];
+  return pattern && found.length ? fill(pattern, Object.fromEntries(found.map((x, i) => [i, x]))) : fill(ru, vars);
+}
 
 type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (ru: string, vars?: Record<string, string | number>) => string };
-const I18n = createContext<Ctx>({ lang: "ru", setLang: () => {}, t: (s, v) => fill(s, v) });
+const I18n = createContext<Ctx>({ lang: "en", setLang: () => {}, t: (s, v) => translate("en", s, v) });
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const lang = useSyncExternalStore(subscribe, read, () => "ru" as Lang);
+  const lang = useSyncExternalStore(subscribe, read, () => "en" as Lang);
   const setLang = useCallback((l: Lang) => {
     try {
       localStorage.setItem(KEY, l);
@@ -67,12 +64,12 @@ export const useI18n = () => useContext(I18n);
 export const useT = () => useContext(I18n).t;
 
 /** Переключатель RU / UZ / EN. */
-export function LangSwitch({ className, dark }: { className?: string; dark?: boolean }) {
+export function LangSwitch({ className }: { className?: string }) {
   const { lang, setLang } = useI18n();
   return (
-    <div role="group" aria-label="Language" className={clsx("flex rounded-md p-0.5 text-[11.5px] font-medium", dark ? "bg-white/8 ring-1 ring-white/12" : "bg-sunk ring-1 ring-line", className)}>
+    <div role="group" aria-label="Language" className={clsx("flex rounded-md border border-line bg-paper p-1", className)}>
       {LANGS.map((l) => (
-        <button key={l.id} type="button" title={l.name} aria-pressed={lang === l.id} onClick={() => setLang(l.id)} className={clsx("h-6 rounded px-2 transition-colors", lang === l.id ? (dark ? "bg-white text-night" : "bg-panel text-ink shadow-sm") : dark ? "text-white/60 hover:text-white" : "text-ink-3 hover:text-ink")}>
+        <button key={l.id} type="button" title={l.name} aria-pressed={lang === l.id} onClick={() => setLang(l.id)} className={clsx("h-8 rounded-sm px-2.5 text-sm font-semibold transition-colors", lang === l.id ? "bg-ground-2 text-ink" : "text-ink-2 hover:text-ink")}>
           {l.short}
         </button>
       ))}

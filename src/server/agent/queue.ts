@@ -2,8 +2,9 @@ import "server-only";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { schema, type Tx } from "../db/client";
 import { logEvent } from "../modules/events";
+import { editPlan, finishPart } from "../modules/task-core";
 
-const { runs, staff, tasks, notes, orgSettings } = schema;
+const { runs, staff, tasks, notes, orgSettings, docs } = schema;
 
 export class RunLimitError extends Error {}
 
@@ -19,7 +20,7 @@ export async function enqueueRun(tx: Tx, r: { orgId: string; staffId: string; ta
   const [b] = await tx.select({ cap: orgSettings.monthlyBudgetMicros }).from(orgSettings).where(eq(orgSettings.orgId, r.orgId));
   if (b?.cap != null) {
     const [{ spent }] = await tx.select({ spent: sql<number>`coalesce(sum(${runs.costMicros}), 0)::bigint`.mapWith(Number) }).from(runs).where(gte(runs.createdAt, sql`date_trunc('month', now())`));
-    if (spent >= b.cap) throw new RunLimitError("Месячный бюджет на ИИ исчерпан. Увеличьте его в «Расходах ИИ»");
+    if (spent >= b.cap) throw new RunLimitError("Месячный бюджет на ИИ исчерпан. Увеличьте его в «Настройках»");
   }
   const [row] = await tx.insert(runs).values(r).returning({ id: runs.id });
   return row.id;
@@ -33,23 +34,26 @@ const OPEN = ["todo", "running"] as const;
  * поэтому две одновременно закончившиеся части не создадут двух сборок.
  */
 export async function afterChildDone(tx: Tx, orgId: string, childId: string) {
-  const [child] = await tx.select({ parentId: tasks.parentId }).from(tasks).where(eq(tasks.id, childId));
+  const [child] = await tx.select({ parentId: tasks.parentId, result: tasks.result }).from(tasks).where(eq(tasks.id, childId));
   if (!child?.parentId) return;
   const [parent] = await tx.select().from(tasks).where(eq(tasks.id, child.parentId)).for("update");
   if (!parent || parent.status !== "running") return;
+  await editPlan(tx, parent.id, (s) => finishPart(s, childId, child.result.split("\n")[0]));
   const kids = await tx.select({ id: tasks.id, title: tasks.title, status: tasks.status, result: tasks.result, who: staff.name }).from(tasks).innerJoin(staff, eq(staff.id, tasks.assigneeId)).where(eq(tasks.parentId, parent.id)).orderBy(tasks.createdAt);
   if (kids.some((k) => (OPEN as readonly string[]).includes(k.status))) return;
   const [busy] = await tx.select({ id: runs.id }).from(runs).where(and(eq(runs.taskId, parent.id), inArray(runs.status, ["queued", "running", "waiting"]))).limit(1);
   if (busy) return;
-  const report = kids.map((k, i) => `${i + 1}. ${k.title} — ${k.who}, ${k.status === "cancelled" ? "не выполнено" : "готово"}:\n${k.result.slice(0, 3000) || "(без текста)"}`).join("\n\n");
-  const prompt = `Все части задачи «${parent.title}» закончены.\n\n${report}\n\nПроверь результаты. Если чего-то не хватает, поручи доработку. Если всё готово, напиши человеку итог.`;
+  const files = await tx.select({ taskId: docs.taskId, title: docs.title, body: docs.body }).from(docs).where(inArray(docs.taskId, kids.map((k) => k.id)));
+  const filesOf = (id: string) => files.filter((c) => c.taskId === id).map((c) => `\nDocument “${c.title}”:\n${c.body.slice(0, 5000)}`).join("");
+  const report = kids.map((k, i) => `${i + 1}. ${k.title} — ${k.who}, ${k.status === "cancelled" ? "not done" : "done"}:\n${k.result.slice(0, 3000) || "(no text)"}${filesOf(k.id)}`).join("\n\n");
+  const prompt = `All parts of the task “${parent.title}” are finished.\n\n${report}\n\nCheck the results. If something is missing, hand it out again. If everything is ready, put the overall result together, save it (save_result) and write a short summary for the person.`;
   try {
     await enqueueRun(tx, { orgId, staffId: parent.assigneeId, taskId: parent.id, trigger: "followup", prompt, trusted: parent.byAi ? "" : `${parent.title}\n${parent.brief}` });
   } catch (e) {
     if (!(e instanceof RunLimitError)) throw e;
     // руководитель не может работать — человек получает собранные результаты сразу
-    await tx.update(tasks).set({ status: "review", result: `Итог собран автоматически (${e.message.toLowerCase()}).\n\n${report}`.slice(0, 20_000), updatedAt: new Date() }).where(eq(tasks.id, parent.id));
-    await tx.insert(notes).values({ orgId, taskId: parent.id, authorType: "staff", authorName: "Система", text: `Руководитель не смог собрать итог: ${e.message}` });
-    await logEvent(tx, { orgId, actorType: "system", actorName: "Система", type: "task.review", subject: parent.title, staffId: parent.assigneeId });
+    await tx.update(tasks).set({ status: "review", result: `This summary was put together automatically.\n\n${report}`.slice(0, 20_000), updatedAt: new Date() }).where(eq(tasks.id, parent.id));
+    await tx.insert(notes).values({ orgId, taskId: parent.id, authorType: "staff", authorName: "System", text: `The lead could not sum up the work. ${e.message}` });
+    await logEvent(tx, { orgId, actorType: "system", actorName: "System", type: "task.ready", subject: parent.title, staffId: parent.assigneeId });
   }
 }

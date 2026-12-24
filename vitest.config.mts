@@ -8,5 +8,5 @@ export default defineConfig({
       "server-only": path.resolve("tests/empty.ts"),
     },
   },
-  test: { include: ["tests/**/*.test.ts"], testTimeout: 30_000, hookTimeout: 60_000 },
+  test: { include: ["tests/**/*.test.ts"], setupFiles: ["tests/setup.ts"], testTimeout: 30_000, hookTimeout: 60_000 },
 });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { env } from "../env";
 import { type Auth, currentAuth, type Role } from "../security/session";
 import { limit } from "../security/rate-limit";
+import { logError } from "../log";
 
 export class HttpError extends Error {
   constructor(
@@ -80,6 +81,10 @@ interface Opts<B extends z.ZodType | undefined, A extends boolean> {
   /** false — доступно без входа */
   auth?: A;
   roles?: Role[];
+  /** true — доступно и до подтверждения почты */
+  unverified?: boolean;
+  /** Доступно и тогда, когда тариф не оплачен: оплатить, забрать данные, удалить компанию, выйти. */
+  unpaid?: boolean;
   body?: B;
   /** [запросов, секунд] на пользователя или IP */
   limit?: [number, number];
@@ -112,6 +117,8 @@ export function route<B extends z.ZodType | undefined = undefined, A extends boo
       if (opts.auth !== false) {
         auth = await currentAuth();
         if (!auth) throw new HttpError(401, "Нужно войти");
+        if (!auth.verified && !opts.unverified) throw new HttpError(403, "Сначала подтвердите почту");
+        if (!auth.open && !opts.unpaid) throw new HttpError(402, "Офис закрыт: тариф не оплачен");
         if (opts.roles && !opts.roles.includes(auth.role)) throw new HttpError(403, "Недостаточно прав");
       }
       const [n, sec] = opts.limit ?? (write ? [120, 60] : [600, 60]);
@@ -130,11 +137,8 @@ export function route<B extends z.ZodType | undefined = undefined, A extends boo
       const code = (e as { cause?: { code?: string }; code?: string })?.cause?.code ?? (e as { code?: string })?.code;
       if (code === "23505") return json({ error: "Такая запись уже есть" }, { status: 409 });
       if (code === "23503") return json({ error: "Связанная запись не найдена" }, { status: 409 });
-      // параметры запроса к базе в журнал не пишем: там бывают хэши сессий и личные данные
-      const msg = e instanceof Error ? e.message.split("\nparams:")[0] : String(e);
-      const where = e instanceof Error && !code ? (e.stack ?? "").split("\n").slice(1, 4).join(" ") : "";
-      console.error("[api]", req.method, new URL(req.url).pathname, code ?? "", msg, where);
-      return json({ error: "Ошибка сервера" }, { status: 500 });
+      const id = logError("api", e, { method: req.method, path: new URL(req.url).pathname });
+      return json({ error: `Ошибка сервера. Код для поддержки «${id}»` }, { status: 500 });
     }
   };
 }

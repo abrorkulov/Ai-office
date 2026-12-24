@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { RegisterForm } from "@/features/auth/forms";
+import { RegisterForm, RegisterSoon } from "@/features/auth/forms";
+import { env } from "@/server/env";
 
-export const metadata: Metadata = { title: "Новая компания", referrer: "no-referrer" };
+export const metadata: Metadata = { title: "New company", referrer: "no-referrer" };
 
 export default function Page() {
-  return <RegisterForm />;
+  return env().showcase ? <RegisterSoon /> : <RegisterForm />;
 }

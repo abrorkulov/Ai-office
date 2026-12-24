@@ -12,10 +12,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,9 +30,42 @@ jobs:
         run: npm run typecheck
       - name: Линтер
         run: npm run lint
-      - name: Тесты (Postgres в памяти, PGlite)
+      - name: Тесты (Postgres в памяти)
         run: npm test
+      - name: Известные уязвимости в пакетах
+        run: npm audit --omit=dev --audit-level=high
+
+  # Тот же путь, что при выпуске: настоящий Postgres, миграции, готовая сборка и дымовая проверка
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_INITDB_ARGS: "--locale-provider=builtin --builtin-locale=C.UTF-8"
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      CRON_SECRET: ci-only-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Тесты на настоящем Postgres
+        run: npm test
+      - name: Миграции (второй раз не должны ничего сломать)
+        run: npm run db:migrate && npm run db:migrate
       - name: Сборка
         run: npm run build
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Дымовая проверка
+        run: |
+          export ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")
+          npx next start -p 4400 &
+          node tools/smoke.mjs http://localhost:4400

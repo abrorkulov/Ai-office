@@ -1,8 +1,13 @@
-import type { Metadata } from "next";
-import { TeamPage } from "@/features/staff/team";
+import { Suspense } from "react";
+import { TeamPage } from "@/features/team/page";
 
-export const metadata: Metadata = { title: "Команда" };
+// вместо страницы может стоять экран оплаты или подтверждения почты
+export const instant = false;
 
 export default function Page() {
-  return <TeamPage />;
+  return (
+    <Suspense>
+      <TeamPage />
+    </Suspense>
+  );
 }

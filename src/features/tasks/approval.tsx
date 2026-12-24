@@ -1,82 +1,95 @@
 "use client";
 
-import { T } from "@/shared/i18n";
 import Link from "next/link";
+import clsx from "clsx";
 import { useState } from "react";
-import { Check, X } from "lucide-react";
 import { api } from "@/shared/api";
-import { DEAL_STAGES, TOOLS, type DealStage, type ToolName } from "@/shared/catalog";
+import { CURRENCIES, DEAL_STAGES, isExternal, TOOLS, type ToolName } from "@/shared/catalog";
 import { ago } from "@/shared/format";
-import { Button, Input, Portrait, Tag } from "@/ui/kit";
-import { useAction, useMe, type Approval } from "../app/data";
+import { useT } from "@/shared/i18n";
+import { X } from "lucide-react";
+import { Who } from "@/ui/person";
+import { Button, IconButton, Input, Select, Textarea } from "@/ui/kit";
+import { useAct, useMe } from "../app/data";
 
-const LABEL: Record<string, string> = { name: "Имя", company: "Компания", email: "Email", phone: "Телефон", notes: "Заметки", note: "Заметка", title: "Название", amount: "Сумма", currency: "Валюта", brief: "Описание", assignee: "Исполнитель", url: "Адрес", every_minutes: "Каждые, мин", reason: "Причина", stage: "Этап" };
-const HIDDEN = new Set(["contact_id", "deal_id"]);
+export interface Ask { id: string; tool: string; input: Record<string, unknown>; summary: string; createdAt: string; staffId?: string; name?: string; color?: number | null; avatar?: string; taskId?: string | null; task?: string | null; number?: number | null }
 
-/** Что именно предлагает сделать сотрудник — без технических полей. */
-function Payload({ a }: { a: Approval }) {
-  const i = a.input as Record<string, unknown>;
-  if (a.tool === "draft_message")
-    return (
-      <div className="rounded-md border border-line bg-sunk p-4 text-sm">
-        <p className="text-ink-3">Кому: <span className="text-ink">{String(i.to ?? "")}</span></p>
-        {!!i.subject && <p className="text-ink-3">Тема: <span className="text-ink">{String(i.subject)}</span></p>}
-        <p className="mt-3 whitespace-pre-wrap leading-relaxed">{String(i.body ?? "")}</p>
-      </div>
-    );
-  const order = Object.keys(LABEL), place = (k: string) => (order.indexOf(k) + 1 || 99);
-  const rows = Object.entries(i).filter(([k, v]) => !HIDDEN.has(k) && v !== "" && v !== null).sort(([a], [b]) => place(a) - place(b));
-  if (!rows.length) return null;
+const LABEL: Record<string, string> = {
+  plan: "План", to: "Кому", subject: "Тема", body: "Текст", text: "Текст", note: "Заметка", notes: "Заметки", title: "Название", name: "Имя", company: "Компания", email: "Почта", phone: "Телефон",
+  amount: "Сумма", currency: "Валюта", stage: "Этап", reason: "Почему", brief: "Подробности", assignee: "Кому поручить", url: "Адрес", every_minutes: "Проверять каждые, минут", priority: "Важность",
+};
+const ASK: Record<string, string> = { make_plan: "Проверьте план", draft_message: "Проверьте письмо", reply_client: "Ответить клиенту?", create_deal: "Создать сделку?", move_deal: "Перевести сделку?", save_contact: "Добавить клиента?", add_contact_note: "Дополнить карточку клиента?", create_task: "Поставить задачу?", delegate_task: "Поручить коллеге?", add_monitor: "Следить за сайтом?", add_task_note: "Написать в задачу?" };
+const LONG = new Set(["body", "text", "note", "notes", "brief", "reason"]);
+const OPTIONS: Record<string, Record<string, string>> = { stage: Object.fromEntries(Object.entries(DEAL_STAGES).map(([k, v]) => [k, typeof v === "string" ? v : (v as { label: string }).label])), currency: Object.fromEntries(CURRENCIES.map((c) => [c, c])), priority: { low: "Обычная", normal: "Средняя", high: "Высокая" } };
+
+/**
+ * Решение человека: что именно ИИ хочет сделать, целиком и с правкой на месте.
+ * Поля, которых человек не увидит, прячем только если это внутренние номера записей.
+ */
+export function ApprovalPanel({ ask, onDone, onClose, bare }: { ask: Ask; onDone?: () => void; onClose?: () => void; /** Без рамки и портрета: внутри панели сотрудника. */ bare?: boolean }) {
+  const t = useT();
+  const { data: me } = useMe();
+  const boss = me?.role !== "member";
+  const [edit, setEdit] = useState<Record<string, unknown>>({});
+  const [why, setWhy] = useState<string | null>(null);
+  const decide = useAct((v: { approve: boolean; comment: string }) => api.post(`/approvals/${ask.id}`, { ...v, ...(v.approve && Object.keys(edit).length ? { input: edit } : {}) }), () => onDone?.());
+  const tool = Object.hasOwn(TOOLS, ask.tool) ? TOOLS[ask.tool as ToolName].label : ask.tool;
+  const fields = Object.keys(LABEL).filter((k) => k in ask.input);
+  const val = (k: string) => (k in edit ? edit[k] : ask.input[k]);
+  const letter = ask.tool === "draft_message" || ask.tool === "reply_client"; // письмо правят прямо на листе
+  const put = (k: string, v: unknown) => setEdit({ ...edit, [k]: v });
+
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-ink-3">{LABEL[k] ?? k}</dt>
-          <dd className="whitespace-pre-wrap break-words">{k === "stage" ? (DEAL_STAGES[v as DealStage]?.label ?? String(v)) : String(v)}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-const STATE = { pending: ["warn", "Ждёт решения"], approved: ["brand", "Одобрено"], executed: ["ok", "Выполнено"], rejected: ["plain", "Отклонено"], failed: ["bad", "Не получилось"] } as const;
-
-export function ApprovalCard({ a, compact }: { a: Approval; compact?: boolean }) {
-  const me = useMe().data;
-  const [comment, setComment] = useState<string | null>(null);
-  const decide = useAction((v: { approve: boolean; comment?: string }) => api.post(`/approvals/${a.id}`, v), {
-    done: (_, v) => setComment(v.approve ? null : null),
-    refresh: ["approvals", "overview", "staff", "chat", "runs", "feed", "tasks", "deals", "contacts"],
-  });
-  const can = me && me.role !== "member" && a.status === "pending";
-  const [tone, label] = STATE[a.status];
-  return (
-    <article className="p-5">
-      <header className="flex items-start gap-3">
-        <Link href={`/app/team/${a.staffId}`}><Portrait avatar={a.avatar} name={a.name} size={40} /></Link>
+    <article className={bare ? undefined : "bg-paper"}>
+      <header className={clsx("flex items-center gap-4", bare ? "p-4 pb-0" : "p-5 pb-0 sm:px-7 sm:pt-7")}>
+        {ask.avatar && !bare && <Who p={ask} size={56} />}
         <div className="min-w-0 flex-1">
-          <p className="text-sm"><Link href={`/app/team/${a.staffId}`} className="font-medium hover:underline">{a.name}</Link> <span className="text-ink-3">просит разрешения: {TOOLS[a.tool as ToolName]?.label.toLowerCase() ?? a.tool}</span></p>
-          <p className="text-[13px] text-ink-3">{ago(a.createdAt)}</p>
+          <p className={clsx("head", bare ? "text-[27px]" : "text-[clamp(32px,3.2vw,46px)]")}>{t(ASK[ask.tool] ?? tool)}</p>
+          <p className="mt-1 truncate font-medium">{ask.name ? `${ask.name}, ${ago(ask.createdAt)}` : ago(ask.createdAt)}</p>
+          {ask.task && ask.taskId && <Link href={`/app/tasks/${ask.taskId}`} className="block truncate text-sm font-medium underline underline-offset-2">{ask.task}</Link>}
         </div>
-        {a.status !== "pending" && <Tag tone={tone}>{label}</Tag>}
+        {onClose && <IconButton label="Закрыть" onClick={onClose} className="self-start"><X size={21} /></IconButton>}
       </header>
-      <div className={compact ? "mt-3" : "mt-4 sm:pl-13"}>
-        <Payload a={a} />
-        {a.comment && a.status !== "pending" && <p className="mt-3 text-sm text-ink-2">Комментарий: {a.comment}</p>}
-        {can && comment === null && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button look="primary" busy={decide.isPending} onClick={() => decide.mutate({ approve: true })}><Check size={16} /> <T>Одобрить</T></Button>
-            <Button disabled={decide.isPending} onClick={() => setComment("")}><T>Отклонить</T></Button>
+      <div className={bare ? "space-y-3.5 p-4" : "space-y-5 p-5 sm:p-7"}>
+        {letter && (
+          <div className={clsx("sheet relative shadow-[0_18px_40px_-18px_rgb(0_0_0/.7)]", bare ? "p-4" : "p-6 sm:p-9")}>
+            {fields.map((k) => {
+              const own = "w-full min-w-0 bg-transparent placeholder:text-ink-3 focus:outline-none focus-visible:bg-black/5", v = String(val(k) ?? ""), p = { disabled: !boss, "aria-label": t(LABEL[k]), value: v, onChange: (e: { target: { value: string } }) => put(k, e.target.value) };
+              return k === "to" ? <label key={k} className="mb-4 flex items-baseline gap-2 border-b border-line-2 pb-2"><span className="text-sm text-ink-2">{t(LABEL[k])}</span><input {...p} className={clsx(own, "font-semibold")} /></label>
+                : k === "subject" ? <textarea key={k} {...p} rows={1} className={clsx(own, "head field-sizing-content mb-3 block resize-none", bare ? "text-[25px]" : "text-[clamp(28px,3vw,42px)]")} />
+                  : <textarea key={k} {...p} rows={bare ? 5 : 7} className={clsx(own, "field-sizing-content block resize-none leading-relaxed", !bare && "text-[17px]")} />;
+            })}
           </div>
         )}
-        {can && comment !== null && (
-          <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); decide.mutate({ approve: false, comment }); }}>
-            <Input autoFocus value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} placeholder="Почему? Сотрудник это прочитает" className="min-w-56 flex-1" aria-label="Причина отказа" />
-            <Button look="danger" type="submit" busy={decide.isPending}><X size={16} /> <T>Отклонить</T></Button>
-            <Button look="ghost" onClick={() => setComment(null)}><T>Назад</T></Button>
-          </form>
+        {!letter && fields.map((k) => {
+          const v = val(k);
+          if (Array.isArray(v)) return (
+            <ol key={k}>
+              {(v as string[]).map((s, i) => <li key={i} className="flex items-center gap-4 border-t border-line-2"><span className={clsx("sign tnum shrink-0 text-ink-3", bare ? "w-7 text-[34px]" : "w-12 text-[60px]")}>{i + 1}</span><input className={clsx("head w-full min-w-0 bg-transparent py-3 focus:outline-none focus-visible:underline focus-visible:decoration-2 focus-visible:underline-offset-4", bare ? "text-[24px]" : "text-[36px]")} disabled={!boss} aria-label={t("Шаг {n}", { n: i + 1 })} maxLength={60} value={s} onChange={(e) => put(k, (v as string[]).map((x, m) => (m === i ? e.target.value : x)))} /></li>)}
+            </ol>
+          );
+          return (
+            <label key={k} className="block">
+              <span className="mb-1 block text-sm font-semibold text-ink-2">{t(LABEL[k])}</span>
+              {OPTIONS[k] ? <Select disabled={!boss} value={String(v)} onChange={(e) => put(k, e.target.value)}>{Object.entries(OPTIONS[k]).map(([id, l]) => <option key={id} value={id}>{t(l)}</option>)}</Select>
+                : LONG.has(k) ? <Textarea disabled={!boss} rows={k === "body" || k === "text" ? 9 : 3} value={String(v ?? "")} onChange={(e) => put(k, e.target.value)} />
+                  : <Input disabled={!boss} type={typeof ask.input[k] === "number" ? "number" : "text"} value={String(v ?? "")} onChange={(e) => put(k, typeof ask.input[k] === "number" ? Number(e.target.value) : e.target.value)} />}
+            </label>
+          );
+        })}
+        {!fields.length && <p>{ask.summary}</p>}
+        {isExternal(ask.tool) && <p className="rounded-md bg-sun-soft px-3 py-2 text-sm font-medium text-sun">{t("Сообщение сразу уйдёт клиенту. Отменить отправку нельзя")}</p>}
+        {!boss ? <p className="text-ink-2">{t("Решение принимает владелец или администратор")}</p> : why === null ? (
+          <div className="flex gap-2">
+            <Button look="go" size={bare ? "md" : "lg"} className="flex-1" busy={decide.isPending} onClick={() => decide.mutate({ approve: true, comment: "" })}>{t(Object.keys(edit).length ? "Одобрить с правкой" : "Одобрить")}</Button>
+            <Button look="soft" size={bare ? "md" : "lg"} disabled={decide.isPending} onClick={() => setWhy("")}>{t("Отклонить")}</Button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Textarea autoFocus rows={2} className="!min-h-0" maxLength={500} placeholder={t("Что не так? ИИ учтёт и продолжит")} value={why} onChange={(e) => setWhy(e.target.value)} />
+            <div className="flex justify-end gap-2"><Button look="ghost" onClick={() => setWhy(null)}>{t("Назад")}</Button><Button look="stop" busy={decide.isPending} onClick={() => decide.mutate({ approve: false, comment: why.trim() })}>{t("Отклонить")}</Button></div>
+          </div>
         )}
-        {a.status === "pending" && me?.role === "member" && <p className="mt-3 text-[13px] text-ink-3"><T>Решение принимает владелец или администратор.</T></p>}
       </div>
     </article>
   );

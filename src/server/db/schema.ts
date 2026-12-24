@@ -17,6 +17,8 @@ export const users = pgTable("users", {
   totpPendingEnc: text("totp_pending_enc"),
   totpLastStep: integer("totp_last_step").notNull().default(0),
   recoveryHashes: jsonb("recovery_hashes").$type<string[]>().notNull().default([]),
+  /** Когда человек доказал, что почта его. Проверяется, только если отправка писем настроена. */
+  emailVerifiedAt: ts("email_verified_at"),
   createdAt: created(),
 });
 
@@ -29,7 +31,30 @@ export const organizations = pgTable("organizations", {
   joinTokenHash: text("join_token_hash").unique(),
   /** Если задан, по ссылке пускаем только адреса этого домена. */
   joinDomain: text("join_domain"),
+  /** Сколько этажей у компании: по девять мест для ИИ на каждом. При включённой оплате число ставит подписка. */
+  floors: integer("floors").notNull().default(1),
   createdAt: created(),
+});
+
+/** Подписка компании в Polar. Источник правды — сам Polar, здесь последнее известное состояние. */
+export const subscriptions = pgTable("subscriptions", {
+  orgId: uuid("org_id").primaryKey().references(() => organizations.id, { onDelete: "cascade" }),
+  id: text("id").notNull().unique(),
+  customerId: text("customer_id").notNull(),
+  /** Кто платит. Карту и счета видит только этот человек. */
+  payerId: uuid("payer_id").references(() => users.id, { onDelete: "set null" }),
+  status: text("status").notNull(),
+  every: text("every", { enum: ["month", "year"] }).notNull(),
+  floors: integer("floors").notNull(),
+  /** Число этажей со следующего срока, если его уменьшили. */
+  nextFloors: integer("next_floors"),
+  /** Сумма за срок в центах, без налога. */
+  amount: integer("amount").notNull(),
+  periodEnd: ts("period_end").notNull(),
+  /** Подписку отменили: она доживает оплаченный срок. */
+  ending: boolean("ending").notNull().default(false),
+  startedAt: ts("started_at").notNull(),
+  checkedAt: ts("checked_at").notNull().defaultNow(),
 });
 
 export const memberships = pgTable(
@@ -38,7 +63,9 @@ export const memberships = pgTable(
     orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
-    /** До какого момента человек прочитал уведомления. */
+    /** Присылать письмо, когда ИИ ждёт решения, а человека нет в приложении. */
+    notifyEmail: boolean("notify_email").notNull().default(true),
+    /** Когда ушло последнее такое письмо. */
     notifiedAt: ts("notified_at").notNull().defaultNow(),
     createdAt: created(),
   },
@@ -82,13 +109,28 @@ export const passwordResets = pgTable(
   {
     tokenHash: text("token_hash").primaryKey(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    /** Компания, владелец которой выдал ссылку. У запрошенной самим человеком может не быть. */
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "cascade" }),
     /** Запрошен самим человеком по почте: владение адресом доказано, ограничение «одна компания» не нужно. */
     selfService: boolean("self_service").notNull().default(false),
     expiresAt: ts("expires_at").notNull(),
     createdAt: created(),
   },
   (t) => [index("password_resets_user_idx").on(t.userId)],
+);
+
+/** Ссылки из писем: подтвердить почту или сменить её на новую. */
+export const emailTokens = pgTable(
+  "email_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["verify", "change"] }).notNull(),
+    email: text("email").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("email_tokens_user_idx").on(t.userId)],
 );
 
 export const rateLimits = pgTable("rate_limits", {
@@ -130,35 +172,29 @@ export const staff = pgTable(
     name: text("name").notNull(),
     title: text("title").notNull(),
     department: text("department").notNull(),
-    avatar: text("avatar").notNull(),
-    /** 1 — этаж ИИ, 2 — этаж людей-разработчиков. */
-    floor: integer("floor").notNull().default(1),
-    seat: integer("seat"),
+    /** Внешность (см. AVATARS в shared/catalog). */
+    avatar: text("avatar").notNull().default("custom"),
+    /** Номер цвета (см. COLORS в shared/catalog). У людей null. */
+    color: integer("color"),
     presence: text("presence", { enum: ["working", "available", "break", "focus", "meeting"] }).notNull().default("available"),
     lastSeenAt: ts("last_seen_at"),
     // настройки ИИ
     enabled: boolean("enabled").notNull().default(true),
     instructions: text("instructions").notNull().default(""),
     connectionId: uuid("connection_id"),
-    model: text("model").notNull().default("claude-opus-5-5"),
+    model: text("model").notNull().default("claude-opus-5-6"),
     effort: text("effort", { enum: ["low", "medium", "high"] }).notNull().default("medium"),
     tools: jsonb("tools").$type<string[]>().notNull().default([]),
     autonomy: text("autonomy", { enum: ["ask", "auto"] }).notNull().default("ask"),
     dailyRunLimit: integer("daily_run_limit").notNull().default(25),
-    scheduleEveryMin: integer("schedule_every_min"),
-    schedulePrompt: text("schedule_prompt").notNull().default(""),
-    nextRunAt: ts("next_run_at"),
     createdAt: created(),
     archivedAt: ts("archived_at"),
   },
   (t) => [
     unique("staff_org_id_uq").on(t.orgId, t.id),
-    uniqueIndex("staff_seat_uq").on(t.orgId, t.floor, t.seat).where(sql`${t.archivedAt} is null and ${t.seat} is not null`),
     uniqueIndex("staff_user_uq").on(t.orgId, t.userId).where(sql`${t.archivedAt} is null and ${t.userId} is not null`),
-    index("staff_due_idx").on(t.nextRunAt).where(sql`${t.nextRunAt} is not null`),
     foreignKey({ columns: [t.orgId, t.connectionId], foreignColumns: [connections.orgId, connections.id], name: "staff_connection_fk" }),
-    check("staff_floor_ck", sql`${t.floor} between 1 and 10`),
-    check("staff_schedule_ck", sql`${t.scheduleEveryMin} is null or ${t.scheduleEveryMin} >= 15`),
+    check("staff_color_ck", sql`${t.color} is null or ${t.color} between 1 and 12`),
   ],
 );
 
@@ -172,11 +208,36 @@ export const contacts = pgTable(
     email: text("email").notNull().default(""),
     phone: text("phone").notNull().default(""),
     notes: text("notes").notNull().default(""),
+    /** Когда вернуться к клиенту: напоминание в списке. */
+    nextAt: ts("next_at"),
     createdAt: created(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [unique("contacts_org_id_uq").on(t.orgId, t.id), index("contacts_org_idx").on(t.orgId, t.updatedAt)],
 );
+
+/** Общение с клиентом вне мессенджера: звонок, встреча, письмо или заметка. */
+export const touches = pgTable(
+  "touches",
+  {
+    id: id(),
+    orgId: org(),
+    contactId: uuid("contact_id").notNull(),
+    kind: text("kind", { enum: ["call", "meeting", "letter", "note"] }).notNull(),
+    text: text("text").notNull(),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    authorName: text("author_name").notNull(),
+    at: ts("at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("touches_contact_idx").on(t.orgId, t.contactId, t.at),
+    foreignKey({ columns: [t.orgId, t.contactId], foreignColumns: [contacts.orgId, contacts.id], name: "touches_contact_fk" }).onDelete("cascade"),
+    check("touches_text_len", sql`char_length(${t.text}) between 1 and 4000`),
+  ],
+);
+
+/** Когда сделка пришла на этап: из этого видно, где она застряла и откуда её потеряли. */
+export type StageMark = { stage: "new" | "qualified" | "proposal" | "negotiation" | "won" | "lost"; at: string };
 
 export const deals = pgTable(
   "deals",
@@ -189,7 +250,10 @@ export const deals = pgTable(
     stage: text("stage", { enum: ["new", "qualified", "proposal", "negotiation", "won", "lost"] }).notNull().default("new"),
     /** Сумма в копейках или центах. */
     amount: bigint("amount", { mode: "number" }).notNull().default(0),
-    currency: text("currency").notNull().default("RUB"),
+    currency: text("currency").notNull().default("USD"),
+    path: jsonb("path").$type<StageMark[]>().notNull().default([]),
+    /** Когда ждём решения: по этой дате строится прогноз. */
+    expectedAt: ts("expected_at"),
     createdAt: created(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
     closedAt: ts("closed_at"),
@@ -203,26 +267,10 @@ export const deals = pgTable(
   ],
 );
 
-/** Спринт команды разработки. */
-export const sprints = pgTable(
-  "sprints",
-  {
-    id: id(),
-    orgId: org(),
-    name: text("name").notNull(),
-    goal: text("goal").notNull().default(""),
-    startsAt: ts("starts_at").notNull(),
-    endsAt: ts("ends_at").notNull(),
-    status: text("status", { enum: ["planned", "active", "done"] }).notNull().default("planned"),
-    createdAt: created(),
-  },
-  (t) => [
-    unique("sprints_org_id_uq").on(t.orgId, t.id),
-    uniqueIndex("sprints_one_active_uq").on(t.orgId).where(sql`${t.status} = 'active'`),
-    check("sprints_dates_ck", sql`${t.endsAt} > ${t.startsAt}`),
-  ],
-);
+/** Шаг плана: ИИ назвал его сам и по-настоящему закончил. */
+export type PlanStep = { title: string; state: "todo" | "now" | "done"; note: string; at: string | null; /** Часть общей задачи, которую делает другой сотрудник. */ partId?: string };
 
+/** Задача: от поручения до принятого результата. */
 export const tasks = pgTable(
   "tasks",
   {
@@ -231,8 +279,19 @@ export const tasks = pgTable(
     assigneeId: uuid("assignee_id").notNull(),
     /** Задача, которую руководитель ИИ разбил на части. */
     parentId: uuid("parent_id"),
-    sprintId: uuid("sprint_id"),
-    type: text("type", { enum: ["task", "bug", "feature"] }).notNull().default("task"),
+    /** Номер задачи внутри компании. */
+    number: integer("number").notNull(),
+    /** План. Пусто, пока исполнитель его не составил. */
+    plan: jsonb("plan").$type<PlanStep[]>().notNull().default([]),
+    /** Показать план человеку до начала работы. */
+    reviewPlan: boolean("review_plan").notNull().default(false),
+    /** Почему работа остановилась: текст последней неудачи. */
+    trouble: text("trouble").notNull().default(""),
+    /** Документ, с которого начинается работа. */
+    sourceId: uuid("source_id"),
+    /** Клиент, ради которого задача: она видна в его истории. */
+    contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    scheduleId: uuid("schedule_id"),
     /** Кто из ИИ поручил (руководитель). */
     delegatorId: uuid("delegator_id"),
     title: text("title").notNull(),
@@ -241,10 +300,6 @@ export const tasks = pgTable(
     priority: text("priority", { enum: ["low", "normal", "high"] }).notNull().default("normal"),
     dueAt: ts("due_at"),
     result: text("result").notNull().default(""),
-    // поля разработки
-    project: text("project").notNull().default(""),
-    points: integer("points"),
-    link: text("link").notNull().default(""),
     createdBy: text("created_by").notNull(),
     /** Кто из людей поставил: права на правку проверяются по нему, а не по имени. */
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
@@ -262,9 +317,55 @@ export const tasks = pgTable(
     foreignKey({ columns: [t.orgId, t.assigneeId], foreignColumns: [staff.orgId, staff.id], name: "tasks_assignee_fk" }),
     foreignKey({ columns: [t.orgId, t.parentId], foreignColumns: [t.orgId, t.id], name: "tasks_parent_fk" }).onDelete("cascade"),
     foreignKey({ columns: [t.orgId, t.delegatorId], foreignColumns: [staff.orgId, staff.id], name: "tasks_delegator_fk" }),
-    foreignKey({ columns: [t.orgId, t.sprintId], foreignColumns: [sprints.orgId, sprints.id], name: "tasks_sprint_fk" }),
-    index("tasks_sprint_idx").on(t.orgId, t.sprintId),
-    check("tasks_points_ck", sql`${t.points} is null or ${t.points} between 0 and 100`),
+    unique("tasks_number_uq").on(t.orgId, t.number),
+  ],
+);
+
+/** Расписание: задача, которая ставится сама по дням недели. */
+export const schedules = pgTable(
+  "schedules",
+  {
+    id: id(),
+    orgId: org(),
+    staffId: uuid("staff_id").notNull(),
+    title: text("title").notNull(),
+    brief: text("brief").notNull().default(""),
+    /** Дни недели: 1 — понедельник, 7 — воскресенье. */
+    days: jsonb("days").$type<number[]>().notNull(),
+    /** Время запуска, минуты от полуночи в поясе tz. */
+    minute: integer("minute").notNull(),
+    tz: text("tz").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    nextAt: ts("next_at").notNull(),
+    lastError: text("last_error").notNull().default(""),
+    createdBy: text("created_by").notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    unique("schedules_org_id_uq").on(t.orgId, t.id),
+    index("schedules_due_idx").on(t.nextAt).where(sql`${t.enabled}`),
+    foreignKey({ columns: [t.orgId, t.staffId], foreignColumns: [staff.orgId, staff.id], name: "schedules_staff_fk" }).onDelete("cascade"),
+    check("schedules_minute_ck", sql`${t.minute} between 0 and 1439`),
+  ],
+);
+
+/** Правила сотрудника: замечания людей, которые он помнит во всех следующих задачах. */
+export const rules = pgTable(
+  "rules",
+  {
+    id: id(),
+    orgId: org(),
+    staffId: uuid("staff_id").notNull(),
+    text: text("text").notNull(),
+    /** Задача, после которой правило появилось. */
+    taskId: uuid("task_id"),
+    createdBy: text("created_by").notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    index("rules_staff_idx").on(t.orgId, t.staffId, t.createdAt),
+    foreignKey({ columns: [t.orgId, t.staffId], foreignColumns: [staff.orgId, staff.id], name: "rules_staff_fk" }).onDelete("cascade"),
+    check("rules_len", sql`char_length(${t.text}) between 1 and 500`),
   ],
 );
 
@@ -290,6 +391,9 @@ export const runs = pgTable(
     /** Диалог с моделью для продолжения после одобрения. Клиенту не отдаётся. */
     transcript: jsonb("transcript").$type<unknown[]>().notNull().default([]),
     /** Готовые результаты инструментов, пока остальные вызовы этого шага ждут одобрения. */
+    /** Провайдер временно недоступен: сколько раз подряд уже пробовали и когда пробовать снова. */
+    retries: integer("retries").notNull().default(0),
+    notBefore: ts("not_before"),
     pending: jsonb("pending").$type<Record<string, { content: string; isError: boolean }>>().notNull().default({}),
     steps: integer("steps").notNull().default(0),
     attempts: integer("attempts").notNull().default(0),
@@ -423,20 +527,7 @@ export const orgSettings = pgTable("org_settings", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
-/** Дополнительные этажи компании (3 и выше). Этажи 1 и 2 есть всегда. */
-export const floors = pgTable(
-  "floors",
-  {
-    orgId: org(),
-    n: integer("n").notNull(),
-    /** Планировка: 1 — кабинеты ИИ, 2 — открытое пространство. */
-    layout: integer("layout").notNull(),
-    createdAt: created(),
-  },
-  (t) => [primaryKey({ columns: [t.orgId, t.n] }), check("floors_n_ck", sql`${t.n} between 3 and 10`), check("floors_layout_ck", sql`${t.layout} in (1, 2)`)],
-);
-
-/** База знаний: регламенты, прайсы, ответы на частые вопросы. Пишут люди, ИИ только читает. */
+/** Документы людей и результаты задач. Документы людей ИИ только читает. */
 export const docs = pgTable(
   "docs",
   {
@@ -444,15 +535,40 @@ export const docs = pgTable(
     orgId: org(),
     title: text("title").notNull(),
     folder: text("folder").notNull().default(""),
+    kind: text("kind", { enum: ["doc", "letter", "table"] }).notNull().default("doc"),
+    /** Кто из ИИ сделал: у документов людей пусто. */
+    staffId: uuid("staff_id"),
+    taskId: uuid("task_id"),
     body: text("body").notNull().default(""),
     authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
     authorName: text("author_name").notNull(),
+    /** Кто написал текущий текст: автор документа или тот, кто правил последним. */
+    editedBy: text("edited_by").notNull().default(""),
     /** Закреплённые документы ИИ видит первыми. */
     pinned: boolean("pinned").notNull().default(false),
     createdAt: created(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
-  (t) => [unique("docs_org_id_uq").on(t.orgId, t.id), index("docs_org_idx").on(t.orgId, t.updatedAt), check("docs_title_len", sql`char_length(${t.title}) between 1 and 160`), check("docs_body_len", sql`char_length(${t.body}) <= 60000`)],
+  (t) => [unique("docs_org_id_uq").on(t.orgId, t.id), index("docs_org_idx").on(t.orgId, t.updatedAt), index("docs_task_idx").on(t.orgId, t.taskId), check("docs_title_len", sql`char_length(${t.title}) between 1 and 160`), check("docs_body_len", sql`char_length(${t.body}) <= 60000`)],
+);
+
+/** Прежний текст документа: сохраняется перед каждой правкой. */
+export const docVersions = pgTable(
+  "doc_versions",
+  {
+    id: id(),
+    orgId: org(),
+    docId: uuid("doc_id").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** Кто написал этот текст, а не кто его заменил. */
+    authorName: text("author_name").notNull(),
+    byAi: boolean("by_ai").notNull().default(false),
+    /** Когда этот текст появился. */
+    at: ts("at").notNull(),
+    savedAt: ts("saved_at").notNull().defaultNow(),
+  },
+  (t) => [index("doc_versions_doc_idx").on(t.orgId, t.docId, t.savedAt), foreignKey({ columns: [t.orgId, t.docId], foreignColumns: [docs.orgId, docs.id], name: "doc_versions_doc_fk" }).onDelete("cascade")],
 );
 
 /** Внешние каналы связи с клиентами. Токен бота хранится зашифрованным ключом компании. */

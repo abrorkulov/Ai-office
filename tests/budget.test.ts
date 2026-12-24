@@ -13,7 +13,7 @@ afterAll(closeDb);
 describe("бюджет на ИИ", () => {
   it("исчерпанный месячный бюджет не даёт начать новую работу", async () => {
     const a = await company("Бюджет");
-    const s = (await call(staffRoute.POST, { body: { template: "copy", name: "М", avatar: "Male_Adult_12" } })).data.id;
+    const s = (await call(staffRoute.POST, { body: { template: "copy", name: "М" } })).data.id;
     expect((await call(budgetRoute.GET)).data).toEqual({ capMicros: null, spentMicros: 0 });
     expect((await call(budgetRoute.PUT, { method: "PUT", body: { usd: 0.5 } })).status).toBe(400);
     expect((await call(budgetRoute.PUT, { method: "PUT", body: { usd: 1 } })).status).toBe(200);

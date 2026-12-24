@@ -1,8 +1,13 @@
-import type { Metadata } from "next";
-import { TasksPage } from "@/features/tasks/tasks";
+import { Suspense } from "react";
+import { TasksPage } from "@/features/tasks/page";
 
-export const metadata: Metadata = { title: "Задачи" };
+// вместо страницы может стоять экран оплаты или подтверждения почты
+export const instant = false;
 
 export default function Page() {
-  return <TasksPage />;
+  return (
+    <Suspense>
+      <TasksPage />
+    </Suspense>
+  );
 }

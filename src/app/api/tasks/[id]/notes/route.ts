@@ -1,5 +1,4 @@
 import { idParam, route } from "@/server/http/route";
-import { addNote, noteSchema, taskNotes } from "@/server/modules/work";
+import { addNote, noteSchema } from "@/server/modules/tasks";
 
-export const GET = route({}, ({ auth, params }) => taskNotes(auth, idParam(params)));
-export const POST = route({ limit: [60, 600], body: noteSchema }, ({ auth, body, params }) => addNote(auth, idParam(params), body.text));
+export const POST = route({ body: noteSchema }, ({ auth, body, params }) => addNote(auth, idParam(params), body.text));

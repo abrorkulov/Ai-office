@@ -66,6 +66,7 @@ CREATE TABLE "contacts" (
 	"email" text DEFAULT '' NOT NULL,
 	"phone" text DEFAULT '' NOT NULL,
 	"notes" text DEFAULT '' NOT NULL,
+	"next_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "contacts_org_id_uq" UNIQUE("org_id","id")
@@ -79,7 +80,9 @@ CREATE TABLE "deals" (
 	"title" text NOT NULL,
 	"stage" text DEFAULT 'new' NOT NULL,
 	"amount" bigint DEFAULT 0 NOT NULL,
-	"currency" text DEFAULT 'RUB' NOT NULL,
+	"currency" text DEFAULT 'USD' NOT NULL,
+	"path" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"expected_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"closed_at" timestamp with time zone,
@@ -87,14 +90,30 @@ CREATE TABLE "deals" (
 	CONSTRAINT "deals_amount_ck" CHECK ("deals"."amount" >= 0)
 );
 --> statement-breakpoint
+CREATE TABLE "doc_versions" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"org_id" uuid NOT NULL,
+	"doc_id" uuid NOT NULL,
+	"title" text NOT NULL,
+	"body" text NOT NULL,
+	"author_name" text NOT NULL,
+	"by_ai" boolean DEFAULT false NOT NULL,
+	"at" timestamp with time zone NOT NULL,
+	"saved_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "docs" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
 	"title" text NOT NULL,
 	"folder" text DEFAULT '' NOT NULL,
+	"kind" text DEFAULT 'doc' NOT NULL,
+	"staff_id" uuid,
+	"task_id" uuid,
 	"body" text DEFAULT '' NOT NULL,
 	"author_id" uuid,
 	"author_name" text NOT NULL,
+	"edited_by" text DEFAULT '' NOT NULL,
 	"pinned" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -115,16 +134,6 @@ CREATE TABLE "events" (
 	"task_id" uuid,
 	"audit" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "floors" (
-	"org_id" uuid NOT NULL,
-	"n" integer NOT NULL,
-	"layout" integer NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "floors_org_id_n_pk" PRIMARY KEY("org_id","n"),
-	CONSTRAINT "floors_n_ck" CHECK ("floors"."n" between 3 and 10),
-	CONSTRAINT "floors_layout_ck" CHECK ("floors"."layout" in (1, 2))
 );
 --> statement-breakpoint
 CREATE TABLE "inbox" (
@@ -234,6 +243,17 @@ CREATE TABLE "rate_limits" (
 	"reset_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "rules" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"org_id" uuid NOT NULL,
+	"staff_id" uuid NOT NULL,
+	"text" text NOT NULL,
+	"task_id" uuid,
+	"created_by" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "rules_len" CHECK (char_length("rules"."text") between 1 and 500)
+);
+--> statement-breakpoint
 CREATE TABLE "runs" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -262,6 +282,24 @@ CREATE TABLE "runs" (
 	CONSTRAINT "runs_org_id_uq" UNIQUE("org_id","id")
 );
 --> statement-breakpoint
+CREATE TABLE "schedules" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"org_id" uuid NOT NULL,
+	"staff_id" uuid NOT NULL,
+	"title" text NOT NULL,
+	"brief" text DEFAULT '' NOT NULL,
+	"days" jsonb NOT NULL,
+	"minute" integer NOT NULL,
+	"tz" text NOT NULL,
+	"enabled" boolean DEFAULT true NOT NULL,
+	"next_at" timestamp with time zone NOT NULL,
+	"last_error" text DEFAULT '' NOT NULL,
+	"created_by" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "schedules_org_id_uq" UNIQUE("org_id","id"),
+	CONSTRAINT "schedules_minute_ck" CHECK ("schedules"."minute" between 0 and 1439)
+);
+--> statement-breakpoint
 CREATE TABLE "sessions" (
 	"id" text PRIMARY KEY NOT NULL,
 	"user_id" uuid NOT NULL,
@@ -272,19 +310,6 @@ CREATE TABLE "sessions" (
 	"expires_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "sprints" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"org_id" uuid NOT NULL,
-	"name" text NOT NULL,
-	"goal" text DEFAULT '' NOT NULL,
-	"starts_at" timestamp with time zone NOT NULL,
-	"ends_at" timestamp with time zone NOT NULL,
-	"status" text DEFAULT 'planned' NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "sprints_org_id_uq" UNIQUE("org_id","id"),
-	CONSTRAINT "sprints_dates_ck" CHECK ("sprints"."ends_at" > "sprints"."starts_at")
-);
---> statement-breakpoint
 CREATE TABLE "staff" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -293,27 +318,22 @@ CREATE TABLE "staff" (
 	"name" text NOT NULL,
 	"title" text NOT NULL,
 	"department" text NOT NULL,
-	"avatar" text NOT NULL,
-	"floor" integer DEFAULT 1 NOT NULL,
-	"seat" integer,
+	"avatar" text DEFAULT 'custom' NOT NULL,
+	"color" integer,
 	"presence" text DEFAULT 'available' NOT NULL,
 	"last_seen_at" timestamp with time zone,
 	"enabled" boolean DEFAULT true NOT NULL,
 	"instructions" text DEFAULT '' NOT NULL,
 	"connection_id" uuid,
-	"model" text DEFAULT 'claude-opus-5-5' NOT NULL,
+	"model" text DEFAULT 'claude-opus-5-6' NOT NULL,
 	"effort" text DEFAULT 'medium' NOT NULL,
 	"tools" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"autonomy" text DEFAULT 'ask' NOT NULL,
 	"daily_run_limit" integer DEFAULT 25 NOT NULL,
-	"schedule_every_min" integer,
-	"schedule_prompt" text DEFAULT '' NOT NULL,
-	"next_run_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"archived_at" timestamp with time zone,
 	CONSTRAINT "staff_org_id_uq" UNIQUE("org_id","id"),
-	CONSTRAINT "staff_floor_ck" CHECK ("staff"."floor" between 1 and 10),
-	CONSTRAINT "staff_schedule_ck" CHECK ("staff"."schedule_every_min" is null or "staff"."schedule_every_min" >= 15)
+	CONSTRAINT "staff_color_ck" CHECK ("staff"."color" is null or "staff"."color" between 1 and 12)
 );
 --> statement-breakpoint
 CREATE TABLE "tasks" (
@@ -321,8 +341,13 @@ CREATE TABLE "tasks" (
 	"org_id" uuid NOT NULL,
 	"assignee_id" uuid NOT NULL,
 	"parent_id" uuid,
-	"sprint_id" uuid,
-	"type" text DEFAULT 'task' NOT NULL,
+	"number" integer NOT NULL,
+	"plan" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"review_plan" boolean DEFAULT false NOT NULL,
+	"trouble" text DEFAULT '' NOT NULL,
+	"source_id" uuid,
+	"contact_id" uuid,
+	"schedule_id" uuid,
 	"delegator_id" uuid,
 	"title" text NOT NULL,
 	"brief" text DEFAULT '' NOT NULL,
@@ -330,9 +355,6 @@ CREATE TABLE "tasks" (
 	"priority" text DEFAULT 'normal' NOT NULL,
 	"due_at" timestamp with time zone,
 	"result" text DEFAULT '' NOT NULL,
-	"project" text DEFAULT '' NOT NULL,
-	"points" integer,
-	"link" text DEFAULT '' NOT NULL,
 	"created_by" text NOT NULL,
 	"created_by_id" uuid,
 	"by_ai" boolean DEFAULT false NOT NULL,
@@ -340,7 +362,7 @@ CREATE TABLE "tasks" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"completed_at" timestamp with time zone,
 	CONSTRAINT "tasks_org_id_uq" UNIQUE("org_id","id"),
-	CONSTRAINT "tasks_points_ck" CHECK ("tasks"."points" is null or "tasks"."points" between 0 and 100)
+	CONSTRAINT "tasks_number_uq" UNIQUE("org_id","number")
 );
 --> statement-breakpoint
 CREATE TABLE "threads" (
@@ -355,6 +377,18 @@ CREATE TABLE "threads" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "threads_org_id_uq" UNIQUE("org_id","id"),
 	CONSTRAINT "threads_chat_uq" UNIQUE("org_id","channel_id","external_id")
+);
+--> statement-breakpoint
+CREATE TABLE "touches" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"org_id" uuid NOT NULL,
+	"contact_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"text" text NOT NULL,
+	"author_id" uuid,
+	"author_name" text NOT NULL,
+	"at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "touches_text_len" CHECK (char_length("touches"."text") between 1 and 4000)
 );
 --> statement-breakpoint
 CREATE TABLE "users" (
@@ -383,10 +417,11 @@ ALTER TABLE "contacts" ADD CONSTRAINT "contacts_org_id_organizations_id_fk" FORE
 ALTER TABLE "deals" ADD CONSTRAINT "deals_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "deals" ADD CONSTRAINT "deals_contact_fk" FOREIGN KEY ("org_id","contact_id") REFERENCES "public"."contacts"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "deals" ADD CONSTRAINT "deals_owner_fk" FOREIGN KEY ("org_id","owner_id") REFERENCES "public"."staff"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "doc_versions" ADD CONSTRAINT "doc_versions_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "doc_versions" ADD CONSTRAINT "doc_versions_doc_fk" FOREIGN KEY ("org_id","doc_id") REFERENCES "public"."docs"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "docs" ADD CONSTRAINT "docs_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "docs" ADD CONSTRAINT "docs_author_id_users_id_fk" FOREIGN KEY ("author_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "events" ADD CONSTRAINT "events_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "floors" ADD CONSTRAINT "floors_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "inbox" ADD CONSTRAINT "inbox_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "inbox" ADD CONSTRAINT "inbox_thread_fk" FOREIGN KEY ("org_id","thread_id") REFERENCES "public"."threads"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "invites" ADD CONSTRAINT "invites_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -402,28 +437,36 @@ ALTER TABLE "notes" ADD CONSTRAINT "notes_task_fk" FOREIGN KEY ("org_id","task_i
 ALTER TABLE "org_settings" ADD CONSTRAINT "org_settings_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "password_resets" ADD CONSTRAINT "password_resets_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "password_resets" ADD CONSTRAINT "password_resets_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "rules" ADD CONSTRAINT "rules_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "rules" ADD CONSTRAINT "rules_staff_fk" FOREIGN KEY ("org_id","staff_id") REFERENCES "public"."staff"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "runs" ADD CONSTRAINT "runs_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "runs" ADD CONSTRAINT "runs_staff_fk" FOREIGN KEY ("org_id","staff_id") REFERENCES "public"."staff"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "runs" ADD CONSTRAINT "runs_task_fk" FOREIGN KEY ("org_id","task_id") REFERENCES "public"."tasks"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "schedules" ADD CONSTRAINT "schedules_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "schedules" ADD CONSTRAINT "schedules_staff_fk" FOREIGN KEY ("org_id","staff_id") REFERENCES "public"."staff"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sessions" ADD CONSTRAINT "sessions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sessions" ADD CONSTRAINT "sessions_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "sprints" ADD CONSTRAINT "sprints_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "staff" ADD CONSTRAINT "staff_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "staff" ADD CONSTRAINT "staff_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "staff" ADD CONSTRAINT "staff_connection_fk" FOREIGN KEY ("org_id","connection_id") REFERENCES "public"."connections"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "tasks" ADD CONSTRAINT "tasks_contact_id_contacts_id_fk" FOREIGN KEY ("contact_id") REFERENCES "public"."contacts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_created_by_id_users_id_fk" FOREIGN KEY ("created_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_assignee_fk" FOREIGN KEY ("org_id","assignee_id") REFERENCES "public"."staff"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_parent_fk" FOREIGN KEY ("org_id","parent_id") REFERENCES "public"."tasks"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_delegator_fk" FOREIGN KEY ("org_id","delegator_id") REFERENCES "public"."staff"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tasks" ADD CONSTRAINT "tasks_sprint_fk" FOREIGN KEY ("org_id","sprint_id") REFERENCES "public"."sprints"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "threads" ADD CONSTRAINT "threads_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "threads" ADD CONSTRAINT "threads_channel_fk" FOREIGN KEY ("org_id","channel_id") REFERENCES "public"."channels"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "touches" ADD CONSTRAINT "touches_org_id_organizations_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "touches" ADD CONSTRAINT "touches_author_id_users_id_fk" FOREIGN KEY ("author_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "touches" ADD CONSTRAINT "touches_contact_fk" FOREIGN KEY ("org_id","contact_id") REFERENCES "public"."contacts"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "approvals_org_status_idx" ON "approvals" USING btree ("org_id","status","created_at");--> statement-breakpoint
 CREATE INDEX "checks_monitor_idx" ON "checks" USING btree ("org_id","monitor_id","at");--> statement-breakpoint
 CREATE INDEX "contacts_org_idx" ON "contacts" USING btree ("org_id","updated_at");--> statement-breakpoint
 CREATE INDEX "deals_org_stage_idx" ON "deals" USING btree ("org_id","stage");--> statement-breakpoint
+CREATE INDEX "doc_versions_doc_idx" ON "doc_versions" USING btree ("org_id","doc_id","saved_at");--> statement-breakpoint
 CREATE INDEX "docs_org_idx" ON "docs" USING btree ("org_id","updated_at");--> statement-breakpoint
+CREATE INDEX "docs_task_idx" ON "docs" USING btree ("org_id","task_id");--> statement-breakpoint
 CREATE INDEX "events_org_idx" ON "events" USING btree ("org_id","created_at");--> statement-breakpoint
 CREATE INDEX "events_staff_idx" ON "events" USING btree ("org_id","staff_id","created_at");--> statement-breakpoint
 CREATE INDEX "events_task_idx" ON "events" USING btree ("org_id","task_id","created_at");--> statement-breakpoint
@@ -436,16 +479,15 @@ CREATE INDEX "messages_staff_idx" ON "messages" USING btree ("org_id","staff_id"
 CREATE INDEX "monitors_due_idx" ON "monitors" USING btree ("next_check_at") WHERE "monitors"."enabled";--> statement-breakpoint
 CREATE INDEX "notes_task_idx" ON "notes" USING btree ("org_id","task_id","created_at");--> statement-breakpoint
 CREATE INDEX "password_resets_user_idx" ON "password_resets" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "rules_staff_idx" ON "rules" USING btree ("org_id","staff_id","created_at");--> statement-breakpoint
 CREATE INDEX "runs_staff_idx" ON "runs" USING btree ("org_id","staff_id","created_at");--> statement-breakpoint
 CREATE INDEX "runs_queue_idx" ON "runs" USING btree ("status","created_at") WHERE "runs"."status" in ('queued','running');--> statement-breakpoint
+CREATE INDEX "schedules_due_idx" ON "schedules" USING btree ("next_at") WHERE "schedules"."enabled";--> statement-breakpoint
 CREATE INDEX "sessions_user_idx" ON "sessions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "sessions_exp_idx" ON "sessions" USING btree ("expires_at");--> statement-breakpoint
-CREATE UNIQUE INDEX "sprints_one_active_uq" ON "sprints" USING btree ("org_id") WHERE "sprints"."status" = 'active';--> statement-breakpoint
-CREATE UNIQUE INDEX "staff_seat_uq" ON "staff" USING btree ("org_id","floor","seat") WHERE "staff"."archived_at" is null and "staff"."seat" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "staff_user_uq" ON "staff" USING btree ("org_id","user_id") WHERE "staff"."archived_at" is null and "staff"."user_id" is not null;--> statement-breakpoint
-CREATE INDEX "staff_due_idx" ON "staff" USING btree ("next_run_at") WHERE "staff"."next_run_at" is not null;--> statement-breakpoint
 CREATE INDEX "tasks_org_status_idx" ON "tasks" USING btree ("org_id","status","updated_at");--> statement-breakpoint
 CREATE INDEX "tasks_assignee_idx" ON "tasks" USING btree ("org_id","assignee_id");--> statement-breakpoint
 CREATE INDEX "tasks_parent_idx" ON "tasks" USING btree ("org_id","parent_id");--> statement-breakpoint
-CREATE INDEX "tasks_sprint_idx" ON "tasks" USING btree ("org_id","sprint_id");--> statement-breakpoint
-CREATE INDEX "threads_org_idx" ON "threads" USING btree ("org_id","last_at");
+CREATE INDEX "threads_org_idx" ON "threads" USING btree ("org_id","last_at");--> statement-breakpoint
+CREATE INDEX "touches_contact_idx" ON "touches" USING btree ("org_id","contact_id","at");

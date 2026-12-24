@@ -1,8 +1,13 @@
-import type { Metadata } from "next";
-import { SettingsPage } from "@/features/settings/settings";
+import { Suspense } from "react";
+import { SettingsPage } from "@/features/settings/page";
 
-export const metadata: Metadata = { title: "Настройки" };
+// вместо страницы может стоять экран оплаты или подтверждения почты
+export const instant = false;
 
 export default function Page() {
-  return <SettingsPage />;
+  return (
+    <Suspense>
+      <SettingsPage />
+    </Suspense>
+  );
 }

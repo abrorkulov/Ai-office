@@ -1,17 +1,17 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ProfilePage } from "@/features/staff/profile";
+import { MemberPage } from "@/features/team/member";
 
-export const metadata: Metadata = { title: "Сотрудник" };
-
-async function Profile({ params }: { params: Promise<{ id: string }> }) {
-  return <ProfilePage id={(await params).id} />;
+async function Open({ params }: { params: Promise<{ id: string }> }) {
+  return <MemberPage id={(await params).id} />;
 }
 
-export default function Page({ params }: { params: Promise<{ id: string }> }) {
+// вместо страницы может стоять экран оплаты или подтверждения почты
+export const instant = false;
+
+export default function Page(p: { params: Promise<{ id: string }> }) {
   return (
     <Suspense>
-      <Profile params={params} />
+      <Open params={p.params} />
     </Suspense>
   );
 }

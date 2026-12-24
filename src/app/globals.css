@@ -1,127 +1,139 @@
 @import "tailwindcss";
 
-/* Нейтральная строгая система: серые оттенки, один акцент, тонкие линии, плотная сетка 4 px. */
+/*
+ * «Штат»: здание, где у каждого раздела своя комната и своя крашеная стена.
+ * Комната задаёт три пигмента (стена, ниша, надпись), остальные оттенки смешиваются из них сами.
+ */
 @theme {
-  --font-sans: var(--ff-sans), system-ui, sans-serif;
-  --font-display: var(--ff-sans), system-ui, sans-serif;
-  --font-mono: var(--ff-mono), ui-monospace, monospace;
+  --font-sans: var(--ff-text), system-ui, sans-serif;
+  --font-head: var(--ff-head), var(--ff-text), system-ui, sans-serif;
 
-  /* «Индиго»: тёмно-синий текст и меню, фиолетово-синий бренд, у разделов свои цвета */
-  --color-page: #f4f5fb;
-  --color-panel: #ffffff;
-  --color-sunk: #eef0f8;
-  --color-ink: #16183d;
-  --color-ink-2: #3d4166;
-  --color-ink-3: #6b6f91;
-  --color-line: #e3e5f1;
-  --color-line-2: #cfd2e6;
+  --color-ground: #17100d;
+  --color-ground-2: #2f2620;
+  --color-paper: #211813;
+  --color-ink: #f6ecdd;
+  --color-ink-2: #d3c7b8;
+  --color-ink-3: #ab9f91;
+  --color-line: #3a3029;
+  --color-line-2: #6b5f55;
 
-  --color-brand: #5b5bd6;
-  --color-brand-dark: #4343b5;
-  --color-brand-soft: #eeeefd;
-  --color-signal: #f43f5e;
-  --color-night: #14163a;
+  --color-sun: #ffbf5e;
+  --color-sun-soft: #453016;
+  --color-go: #93dcae;
+  --color-go-soft: #263a2b;
+  --color-stop: #ff9f86;
+  --color-stop-soft: #4a221a;
 
-  --color-ok: #15803d;
-  --color-ok-soft: #e8f6ec;
-  --color-warn: #a16207;
-  --color-warn-soft: #fdf5dc;
-  --color-bad: #b91c1c;
-  --color-bad-soft: #fdecec;
-  /* Плотная шкала интерфейса: основной текст 13 px, подзаголовки 14 px */
-  --text-xs: 12px;
-  --text-xs--line-height: 16px;
-  --text-sm: 13px;
+  --text-xs: 13px;
+  --text-xs--line-height: 17px;
+  --text-sm: 14.5px;
   --text-sm--line-height: 20px;
-  --text-base: 14px;
-  --text-base--line-height: 22px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
 
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
 
-  --animate-rise: rise 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  --animate-pulse-dot: pulse-dot 2.4s ease-out infinite;
-}
-
-/* Тёмная боковая панель: внутри неё те же классы, но светлые цвета на тёмно-синем */
-.side {
-  --color-page: #14163a;
-  --color-panel: rgb(255 255 255 / 0.09);
-  --color-sunk: rgb(255 255 255 / 0.06);
-  --color-ink: #ffffff;
-  --color-ink-2: #c9cbef;
-  --color-ink-3: #8b8fc4;
-  --color-line: rgb(255 255 255 / 0.08);
-  --color-line-2: rgb(255 255 255 / 0.16);
-  background: #14163a;
-  color: #fff;
+  --ease-out-soft: cubic-bezier(0.2, 0.75, 0.2, 1);
+  --animate-arrive: arrive 0.5s cubic-bezier(0.2, 0.75, 0.2, 1) both;
 }
 
-@keyframes rise {
-  from { opacity: 0; transform: translateY(4px); }
+/* Пигменты комнат: wall — стена, niche — углубление в ней, sign — надпись */
+[data-room="office"] { --wall: #17100d; --niche: #241a14; --sign: #f6ecdd; }
+[data-room="tasks"] { --wall: #1b4033; --niche: #143226; --sign: #f6eedc; }
+[data-room="team"] { --wall: #4d1a33; --niche: #3b1226; --sign: #fae9e0; }
+[data-room="docs"] { --wall: #98301a; --niche: #7a2411; --sign: #fff2e4; --lift: #2c0802; --quiet: 88%; }
+[data-room="summary"] { --wall: #1a2f70; --niche: #13245a; --sign: #f3ebdc; }
+[data-room="messages"] { --wall: #cbd8ca; --niche: #dbe4d9; --sign: #13271f; }
+[data-room="clients"] { --wall: #efcabf; --niche: #f8ddd4; --sign: #430f17; }
+[data-room="deals"] { --wall: #dfab43; --niche: #eabf66; --sign: #271303; --quiet: 88%; }
+[data-room="settings"] { --wall: #cbc8be; --niche: #dbd8cf; --sign: #1c1b18; }
+
+[data-room] {
+  color-scheme: dark;
+  --color-ground: var(--wall);
+  --color-paper: var(--niche);
+  --color-ink: var(--sign);
+  --color-ground-2: color-mix(in oklab, var(--wall) 90%, var(--lift, var(--sign)));
+  --color-ink-2: color-mix(in oklab, var(--sign) 86%, var(--wall));
+  --color-ink-3: color-mix(in oklab, var(--sign) var(--quiet, 80%), var(--wall));
+  --color-line: color-mix(in oklab, var(--sign) 18%, var(--wall));
+  --color-line-2: color-mix(in oklab, var(--sign) 50%, var(--wall));
+  --color-sun: #ffc468;
+  --color-go: #a3e3b9;
+  --color-stop: #ffb19b;
+  --color-sun-soft: color-mix(in oklab, var(--color-sun) 22%, var(--niche));
+  --color-go-soft: color-mix(in oklab, var(--color-go) 20%, var(--niche));
+  --color-stop-soft: color-mix(in oklab, var(--color-stop) 20%, var(--niche));
 }
-@keyframes shimmer {
-  to { background-position: -200% 0; }
+[data-room="docs"] { --glow: 0.1; --color-stop: #ffdccf; --color-sun: #ffdb9b; --color-go: #c9f2d4; --color-ink-2: color-mix(in oklab, var(--sign) 94%, var(--wall)); }
+:is([data-room="messages"], [data-room="clients"], [data-room="deals"], [data-room="settings"]) {
+  color-scheme: light;
+  --glow: 0.62;
+  --shade: 0.1;
+  --tint-l: 0.52;
+  --tint-c: 1.5;
+  --color-sun: #6d3500;
+  --color-go: #0d4a30;
+  --color-stop: #8a1c0b;
 }
-/* скелетон загрузки: мягкий блик слева направо */
-.shimmer {
-  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.65) 45%, transparent 90%);
-  background-size: 200% 100%;
-  background-repeat: no-repeat;
-  animation: shimmer 1.4s ease-in-out infinite;
-}
-/* строки списков появляются по очереди */
-.stagger > * { animation: rise 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.stagger > *:nth-child(2) { animation-delay: 30ms; }
-.stagger > *:nth-child(3) { animation-delay: 60ms; }
-.stagger > *:nth-child(4) { animation-delay: 90ms; }
-.stagger > *:nth-child(5) { animation-delay: 120ms; }
-.stagger > *:nth-child(6) { animation-delay: 150ms; }
-.stagger > *:nth-child(n+7) { animation-delay: 180ms; }
-@media (prefers-reduced-motion: reduce) {
-  .shimmer, .stagger > *, .animate-rise { animation: none !important; }
-}
-@keyframes pulse-dot {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 50%, transparent); }
-  70%, 100% { box-shadow: 0 0 0 7px transparent; }
-}
-@keyframes floor-in {
-  from { opacity: 0; transform: translateY(var(--from, -40px)); }
-}
-@keyframes dash {
-  to { stroke-dashoffset: -8; }
-}
+[data-room="deals"] { --color-sun: #5c2900; --color-go: #093d27; --color-stop: #6b1003; }
 
 @layer base {
-  html { color: var(--color-ink); background: var(--color-panel); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-  body { font-size: 14px; line-height: 1.5; min-height: 100dvh; font-feature-settings: "cv11", "ss01"; }
-  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
-  button, [role="button"], select, summary { cursor: pointer; }
+  * { border-color: var(--color-line); }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { background: var(--color-ground); color: var(--color-ink); color-scheme: dark; font-family: var(--font-sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
+  h1, h2, h3 { font-family: var(--font-head); font-weight: 760; line-height: 0.98; letter-spacing: -0.004em; text-wrap: balance; }
   :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
-  ::selection { background: #fed7c3; }
-  .tnum { font-variant-numeric: tabular-nums; }
+  ::selection { background: var(--color-ink); color: var(--color-ground); }
 }
 
-@supports (animation-timeline: view()) {
-  .reveal {
-    animation: rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 35%;
-  }
+@utility head { font-family: var(--font-head); font-weight: 760; line-height: 0.98; letter-spacing: -0.004em; }
+/* Вывеска комнаты: имя раздела во весь рост */
+@utility sign { font-family: var(--font-head); font-weight: 820; line-height: 0.8; letter-spacing: -0.012em; }
+/* Стена под лампой: сверху тёплый свет, внизу тень, вблизи видна фактура краски */
+@utility wall {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 -.32'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.2'/%3E%3C/svg%3E"),
+    radial-gradient(90% 65% at 62% -8%, rgb(255 224 172 / var(--glow, 0.2)), transparent 74%),
+    linear-gradient(180deg, transparent 58%, rgb(20 6 0 / var(--shade, 0.2)));
 }
+@utility tnum { font-variant-numeric: tabular-nums; }
 
-.live-dot { position: relative; display: block; border-radius: 9999px; }
-.live-dot[data-live="1"] { animation: var(--animate-pulse-dot); }
+@keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
+/* Дверь: из своего окна на фасаде стена раскрывается вправо, затем во весь рост */
+@keyframes door { 0% { clip-path: inset(var(--t) 100% var(--b) 0); } 42% { clip-path: inset(var(--t) 0 var(--b) 0); } 100% { clip-path: inset(0); } }
+@keyframes swing { from { transform: rotateY(0); } }
+@keyframes light { from { opacity: 0; transform: scaleY(0.2); } }
+@keyframes unfold { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes letter { from { transform: translateY(105%); } }
+@keyframes shimmer { 50% { opacity: 0.5; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(24px) scale(0.985); } }
+@keyframes slide-in { from { transform: translateX(-100%); } }
+@keyframes flow { from { stroke-dashoffset: 59; } to { stroke-dashoffset: 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes rise { from { transform: scaleY(0); } }
+@keyframes settle { from { transform: scale(1.06); opacity: 0; } }
+@keyframes beacon { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
-.office-label {
-  position: absolute; left: 0; top: 0; pointer-events: auto; display: flex; align-items: center; gap: 6px;
-  padding: 3px 8px 3px 7px; border-radius: 6px; background: #fff; color: var(--color-ink); font-size: 12px; font-weight: 500; line-height: 18px;
-  box-shadow: 0 0 0 1px rgb(10 10 11 / 0.08), 0 4px 12px rgb(10 10 11 / 0.08); white-space: nowrap; will-change: transform;
-}
-.office-label i { width: 7px; height: 7px; border-radius: 50%; }
-.office-label:hover { background: var(--color-ink); color: #fff; z-index: 2; }
+/* Лист бумаги: внутри него обычные цвета текста становятся чернилами */
+/* Светящийся блок: здесь ждут решения человека. */
+.lit { color-scheme: light; --color-ink: #1d1205; --color-ink-2: #38260c; --color-ink-3: #543a15; --color-line: #dba04a; --color-line-2: #c28a35; --color-ground: #ffc870; --color-ground-2: #f3b04c; --color-paper: #ffc870; --color-sun: #1d1205; --color-go: #0b4a2c; --color-stop: #7a1609; background: #f9b851; color: var(--color-ink); }
+.sheet { --color-ink: #1d2127; --color-ink-2: #4a515b; --color-ink-3: #6b727c; --color-line: #d5d2ca; --color-line-2: #b9b5ab; --color-ground: #dedbd3; --color-ground-2: #dedbd3; background: #eeece6; color: var(--color-ink); color-scheme: light; }
+.sheet ::selection { background: #ffd79c; color: #1d2127; }
+@media print { body * { visibility: hidden; } .print, .print * { visibility: visible; } .print { position: absolute; inset: 0; background: #fff !important; box-shadow: none !important; } }
+
+/* в крупных вывесках цифры стоят плотно, как буквы */
+.sign.tnum, .sign .tnum { font-variant-numeric: normal; }
+
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { animation: none !important; transition-duration: 0.01ms !important; }
+  html { scroll-behavior: auto; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

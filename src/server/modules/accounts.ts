@@ -1,19 +1,19 @@
 import "server-only";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { schema, systemDb, tenant } from "../db/client";
+import { schema, systemDb, tenant, type Tx } from "../db/client";
+import { closePlan } from "../billing";
 import { env } from "../env";
 import { HttpError, notFound } from "../http/route";
 import { hashPassword, hashToken, newToken, verifyAgainstDummy, verifyPassword } from "../security/crypto";
 import { clearLimit, limit } from "../security/rate-limit";
-import { endOtherSessions, startSession, type Auth } from "../security/session";
+import { endOtherSessions, endSession, startSession, type Auth } from "../security/session";
 import { absolute, letter, mailEnabled, sendMail } from "../mail";
 import { checkSecondFactor } from "./twofa";
 import { byUser, logEvent } from "./events";
+import { sendVerification } from "./identity";
 import { seedDemo } from "./demo";
-import { seatLock } from "./staff";
-import { freePlace } from "./floors";
-import { AVATARS } from "@/shared/catalog";
+import { DEMO_MS, seedIds, showcaseToken, trimDemos } from "./showcase";
 
 const { users, organizations, memberships, sessions, invites, staff, events, passwordResets } = schema;
 
@@ -27,25 +27,50 @@ export const passwordSchema = z
 const nameSchema = z.string().trim().min(1, "Заполните поле").max(80);
 
 export const registerSchema = z.object({ company: nameSchema, name: nameSchema, email: emailSchema, password: passwordSchema });
-export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1).max(200), code: z.string().trim().max(20).optional() });
+export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1).max(200), code: z.string().trim().max(20).optional(), company: nameSchema.optional() });
 export const inviteSchema = z.object({ email: emailSchema, role: z.enum(["admin", "member"]) });
 export const acceptSchema = z.object({ token: z.string().min(20).max(100), name: nameSchema, password: z.string().min(1).max(200) });
 export const passwordChangeSchema = z.object({ current: z.string().min(1).max(200), next: passwordSchema });
 export const roleSchema = z.object({ role: z.enum(["admin", "member"]) });
 
 export async function register(i: z.infer<typeof registerSchema>) {
+  // данные витрины живут в памяти: аккаунт пропал бы вместе с ней
+  if (env().showcase) throw new HttpError(403, "Регистрация скоро откроется. Пока посмотрите пробный офис");
   const db = await systemDb();
   const passwordHash = await hashPassword(i.password);
   const ids = await db.transaction(async (tx) => {
     const [u] = await tx.insert(users).values({ email: i.email, name: i.name, passwordHash }).onConflictDoNothing().returning({ id: users.id });
     if (!u) throw new HttpError(409, "Этот email уже зарегистрирован. Войдите в аккаунт");
-    const [o] = await tx.insert(organizations).values({ name: i.company }).returning({ id: organizations.id });
-    await tx.insert(memberships).values({ orgId: o.id, userId: u.id, role: "owner" });
-    await tx.insert(staff).values({ orgId: o.id, kind: "human", userId: u.id, name: i.name, title: "Руководитель", department: "ops", avatar: "Business_Male_06", floor: 2, seat: 0 });
-    await tx.insert(events).values({ orgId: o.id, actorType: "user", actorId: u.id, actorName: i.name, type: "org.created", subject: `Создана компания «${i.company}»`, audit: true });
-    return { userId: u.id, orgId: o.id };
+    return { userId: u.id, orgId: await openOrg(tx as Tx, u.id, i.name, i.company) };
   });
   await startSession(ids.userId, ids.orgId);
+  // письмо не дошло — человек запросит его ещё раз со страницы подтверждения
+  await sendVerification(ids.userId, i.email);
+}
+
+/** Новая компания: человек становится владельцем и получает место в офисе. */
+async function openOrg(tx: Tx, userId: string, userName: string, company: string) {
+  const [o] = await tx.insert(organizations).values({ name: company }).returning({ id: organizations.id });
+  await tx.insert(memberships).values({ orgId: o.id, userId, role: "owner" });
+  await tx.insert(staff).values({ orgId: o.id, kind: "human", userId, name: userName, title: "Director", department: "ops", avatar: "human" });
+  await tx.insert(events).values({ orgId: o.id, actorType: "user", actorId: userId, actorName: userName, type: "org.created", subject: company, audit: true });
+  return o.id;
+}
+
+export const orgSchema = z.object({ company: nameSchema });
+const MAX_OWNED = 10;
+/** Ещё одна компания того же человека. */
+export async function createOrg(a: Auth, company: string) {
+  if (a.demo) throw new HttpError(403, "Создайте аккаунт, чтобы открыть свою компанию");
+  const db = await systemDb();
+  const orgId = await db.transaction(async (tx) => {
+    // строка человека блокируется: два одновременных запроса не обойдут предел
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, a.userId)).for("update");
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(memberships).where(and(eq(memberships.userId, a.userId), eq(memberships.role, "owner")));
+    if (n >= MAX_OWNED) throw new HttpError(409, `Можно владеть не больше чем ${MAX_OWNED} компаниями`);
+    return openOrg(tx as Tx, a.userId, a.userName, company);
+  });
+  await startSession(a.userId, orgId);
 }
 
 export async function login(i: z.infer<typeof loginSchema>, ip: string) {
@@ -64,25 +89,45 @@ export async function login(i: z.infer<typeof loginSchema>, ip: string) {
     if (!(await checkSecondFactor(u.id, i.code))) throw new HttpError(401, "Неверный код", { code: ["Неверный код. Подождите новый или введите резервный"] });
   }
   const [m] = await db.select({ orgId: memberships.orgId }).from(memberships).where(eq(memberships.userId, u.id)).orderBy(desc(memberships.createdAt)).limit(1);
-  if (!m) throw new HttpError(403, "У вас больше нет доступа ни к одной компании");
   await clearLimit(key);
-  await startSession(u.id, m.orgId);
+  if (m) return startSession(u.id, m.orgId);
+  // компанию удалили или из неё убрали: аккаунт остался, и с ним можно открыть новую
+  if (!i.company) throw new HttpError(409, "Назовите новую компанию", { company: ["У вас нет ни одной компании. Назовите новую или попросите приглашение"] });
+  const orgId = await db.transaction((tx) => openOrg(tx as Tx, u.id, u.name, i.company!));
+  await startSession(u.id, orgId);
 }
 
 /** Отдельная одноразовая компания для каждого, кто пробует демо. */
 export async function startDemo() {
   if (!env().demo) throw new HttpError(404, "Демо отключено");
+  const token = env().showcase ? showcaseToken() : undefined;
+  const ids = await makeDemo(new Date(Date.now() + DEMO_MS), token);
+  await startSession(ids.userId, ids.orgId, token);
+  if (token) await trimDemos();
+}
+
+/** Витрина: та же пробная компания с уже выданным токеном (cookie гостя не меняется). */
+export async function openDemo(token: string, until: Date) {
+  const ids = await makeDemo(until, token);
+  await (await systemDb()).insert(schema.sessions).values({ id: hashToken(token), ...ids, userAgent: "", expiresAt: until });
+}
+
+async function makeDemo(demoExpiresAt: Date, seed?: string) {
   const db = await systemDb();
   const passwordHash = await hashPassword(newToken());
   const ids = await db.transaction(async (tx) => {
-    const [u] = await tx.insert(users).values({ email: `${newToken().slice(0, 20).toLowerCase()}@demo.invalid`, name: "Гость", passwordHash }).returning({ id: users.id });
-    const [o] = await tx.insert(organizations).values({ name: "Студия Север", demoExpiresAt: new Date(Date.now() + 6 * 3600_000) }).returning({ id: organizations.id });
+    if (seed) await seedIds(tx as Tx, seed);
+    const [u] = await tx.insert(users).values({ email: `${newToken().slice(0, 20).toLowerCase()}@demo.invalid`, name: "Guest", passwordHash }).returning({ id: users.id });
+    const [o] = await tx.insert(organizations).values({ name: "North Studio", floors: 2, demoExpiresAt }).returning({ id: organizations.id });
     await tx.insert(memberships).values({ orgId: o.id, userId: u.id, role: "owner" });
-    await tx.insert(staff).values({ orgId: o.id, kind: "human", userId: u.id, name: "Гость", title: "Руководитель", department: "ops", avatar: "Business_Male_06", floor: 2, seat: 0, presence: "working", lastSeenAt: new Date() });
+    await tx.insert(staff).values({ orgId: o.id, kind: "human", userId: u.id, name: "Guest", title: "Director", department: "ops", avatar: "human", presence: "working", lastSeenAt: new Date() });
     return { userId: u.id, orgId: o.id };
   });
-  await tenant(ids.orgId, (tx) => seedDemo(tx, ids.orgId));
-  await startSession(ids.userId, ids.orgId);
+  await tenant(ids.orgId, async (tx) => {
+    if (seed) await seedIds(tx, `${seed}:office`);
+    await seedDemo(tx, ids.orgId, ids.userId);
+  });
+  return ids;
 }
 
 // ───── Компания и люди ─────
@@ -110,11 +155,11 @@ export async function createInvite(a: Auth, i: z.infer<typeof inviteSchema>) {
   await db.transaction(async (tx) => {
     await tx.delete(invites).where(and(eq(invites.orgId, a.orgId), eq(invites.email, i.email), isNull(invites.acceptedAt)));
     await tx.insert(invites).values({ orgId: a.orgId, email: i.email, role: i.role, tokenHash: hashToken(token), createdBy: a.userId, expiresAt: new Date(Date.now() + 7 * 864e5) });
-    await tx.insert(events).values({ ...byUser(a), type: "invite.created", subject: `Приглашение для ${i.email}`, audit: true });
+    await tx.insert(events).values({ ...byUser(a), type: "invite.created", subject: i.email, audit: true });
   });
   // токен после # не попадает в логи серверов и заголовок Referer
   const path = `/invite#${token}`;
-  const emailed = mailEnabled() && (await sendMail(i.email, `Приглашение в «${a.orgName}»`, letter([`${a.userName} приглашает вас в компанию «${a.orgName}» в Штате.`, "Ссылка действует 7 дней. Если вы не ждали этого письма, просто удалите его."], { label: "Принять приглашение", url: absolute(path) })));
+  const emailed = mailEnabled() && (await sendMail(i.email, `Join ${a.orgName} on Shtat`, letter([`${a.userName} invites you to ${a.orgName} on Shtat.`, "The link works for 7 days. If you weren’t expecting this email, just delete it."], { label: "Accept the invitation", url: absolute(path) })));
   return { path, emailed };
 }
 
@@ -159,14 +204,19 @@ export async function acceptInvite(b: z.infer<typeof acceptSchema>) {
     if (!used) throw new HttpError(404, "Приглашение уже использовано");
     const uid = existing?.id ?? (await tx.insert(users).values({ email: i.email, name: b.name, passwordHash }).returning({ id: users.id }))[0].id;
     await tx.insert(memberships).values({ orgId: i.orgId, userId: uid, role: i.role }).onConflictDoNothing();
-    await seatLock(tx, i.orgId);
     // нет свободного стола — человек всё равно в компании, просто без места в офисе
-    const place = await freePlace(tx, i.orgId, 2), seat = place?.seat ?? null;
-    await tx.insert(staff).values({ orgId: i.orgId, kind: "human", userId: uid, name: existing?.name ?? b.name, title: "Сотрудник", department: "ops", avatar: AVATARS[(seat ?? 0) % AVATARS.length], floor: place?.floor ?? 2, seat }).onConflictDoNothing();
-    await tx.insert(events).values({ orgId: i.orgId, actorType: "user", actorId: uid, actorName: existing?.name ?? b.name, type: "member.joined", subject: "Присоединился к компании" });
+    await tx.insert(staff).values({ orgId: i.orgId, kind: "human", userId: uid, name: existing?.name ?? b.name, title: "Employee", department: "ops", avatar: "human" }).onConflictDoNothing();
+    await tx.insert(events).values({ orgId: i.orgId, actorType: "user", actorId: uid, actorName: existing?.name ?? b.name, type: "member.joined", subject: "" });
     return uid;
   });
   await startSession(userId, i.orgId);
+  if (!existing) await sendVerification(userId, i.email);
+}
+
+/** Имя для журнала: по записи должно быть видно, о ком она. */
+async function nameOf(db: Pick<Awaited<ReturnType<typeof systemDb>>, "select">, userId: string) {
+  const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  return u?.name ?? "";
 }
 
 export async function changeRole(a: Auth, userId: string, role: "admin" | "member") {
@@ -174,7 +224,8 @@ export async function changeRole(a: Auth, userId: string, role: "admin" | "membe
   const db = await systemDb();
   const r = await db.update(memberships).set({ role }).where(and(eq(memberships.orgId, a.orgId), eq(memberships.userId, userId), sql`${memberships.role} <> 'owner'`)).returning();
   if (!r.length) throw notFound("Сотрудник не найден");
-  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "member.role", subject: `Изменена роль: ${role}`, audit: true }));
+  const name = await nameOf(db, userId);
+  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "member.role", subject: `${name} → ${role === "admin" ? "Admin" : "Employee"}`, audit: true }));
 }
 
 /** Увольнение человека: доступ пропадает сразу на всех устройствах. */
@@ -187,14 +238,14 @@ export async function removeMember(a: Auth, userId: string) {
     if (m.role === "owner" || (m.role === "admin" && a.role !== "owner")) throw new HttpError(403, "Недостаточно прав");
     await tx.delete(memberships).where(and(eq(memberships.orgId, a.orgId), eq(memberships.userId, userId)));
     await tx.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.orgId, a.orgId)));
-    await tx.update(staff).set({ archivedAt: new Date(), seat: null }).where(and(eq(staff.orgId, a.orgId), eq(staff.userId, userId)));
-    await tx.insert(events).values({ ...byUser(a), type: "member.removed", subject: "Сотрудник исключён", audit: true });
+    await tx.update(staff).set({ archivedAt: new Date() }).where(and(eq(staff.orgId, a.orgId), eq(staff.userId, userId)));
+    await tx.insert(events).values({ ...byUser(a), type: "member.removed", subject: await nameOf(tx, userId), audit: true });
   });
 }
 
 export async function renameOrg(a: Auth, name: string) {
   await (await systemDb()).update(organizations).set({ name }).where(eq(organizations.id, a.orgId));
-  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "org.renamed", subject: `Компания переименована: ${name}`, audit: true }));
+  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "org.renamed", subject: name, audit: true }));
 }
 
 /**
@@ -212,11 +263,11 @@ export async function createPasswordReset(a: Auth, userId: string) {
   await db.transaction(async (tx) => {
     await tx.delete(passwordResets).where(eq(passwordResets.userId, userId));
     await tx.insert(passwordResets).values({ tokenHash: hashToken(token), userId, orgId: a.orgId, expiresAt: new Date(Date.now() + 864e5) });
-    await tx.insert(events).values({ ...byUser(a), type: "member.reset", subject: "Выдана ссылка для нового пароля", audit: true });
+    await tx.insert(events).values({ ...byUser(a), type: "member.reset", subject: await nameOf(tx, userId), audit: true });
   });
   const path = `/reset#${token}`;
   const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
-  const emailed = mailEnabled() && !!u && (await sendMail(u.email, "Новый пароль для Штата", letter([`${a.userName} выдал(а) вам ссылку, чтобы задать новый пароль.`, "Ссылка действует сутки и срабатывает один раз."], { label: "Задать пароль", url: absolute(path) })));
+  const emailed = mailEnabled() && !!u && (await sendMail(u.email, "A new password for Shtat", letter([`${a.userName} sent you a link to set a new password.`, "The link works once, within 24 hours."], { label: "Set a password", url: absolute(path) })));
   return { path, emailed };
 }
 
@@ -229,7 +280,8 @@ export async function resetPassword(token: string, password: string) {
     // за время жизни ссылки человек мог вступить в другую компанию
     const all = await tx.select().from(memberships).where(eq(memberships.userId, r.userId));
     if (!r.selfService && (all.length !== 1 || all[0].orgId !== r.orgId)) throw new HttpError(404, "Ссылка недействительна или истекла");
-    await tx.update(users).set({ passwordHash }).where(eq(users.id, r.userId));
+    // ссылка из письма доказывает и то, что почта его
+    await tx.update(users).set({ passwordHash, ...(r.selfService ? { emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` } : {}) }).where(eq(users.id, r.userId));
     await tx.delete(sessions).where(eq(sessions.userId, r.userId));
   });
 }
@@ -247,41 +299,51 @@ export async function requestPasswordReset(email: string) {
   const [u] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.email, email));
   if (!u) return;
   const [m] = await db.select({ orgId: memberships.orgId }).from(memberships).where(eq(memberships.userId, u.id)).limit(1);
-  if (!m) return;
   const token = newToken();
   await db.transaction(async (tx) => {
     await tx.delete(passwordResets).where(eq(passwordResets.userId, u.id));
-    await tx.insert(passwordResets).values({ tokenHash: hashToken(token), userId: u.id, orgId: m.orgId, selfService: true, expiresAt: new Date(Date.now() + 3600_000) });
+    await tx.insert(passwordResets).values({ tokenHash: hashToken(token), userId: u.id, orgId: m?.orgId ?? null, selfService: true, expiresAt: new Date(Date.now() + 3600_000) });
   });
-  await sendMail(u.email, "Восстановление пароля", letter(["Кто-то, возможно вы, попросил сменить пароль в Штате.", "Ссылка действует час. Если это были не вы, ничего не делайте: пароль останется прежним."], { label: "Задать новый пароль", url: absolute(`/reset#${token}`) }));
+  await sendMail(u.email, "Reset your password", letter(["Someone, probably you, asked to change the password on Shtat.", "The link works for an hour. If it wasn’t you, do nothing: your password stays the same."], { label: "Set a new password", url: absolute(`/reset#${token}`) }));
 }
 
 /** Удаление компании со всеми данными. Требует пароль: чужая открытая вкладка этого не сделает. */
-export async function deleteOrg(a: Auth, password: string) {
+export const deleteOrgSchema = z.object({ password: z.string().min(1).max(200), account: z.boolean().default(false) });
+/** Компания исчезает насовсем. account — вместе с ней и аккаунт, если это была последняя компания человека. */
+export async function deleteOrg(a: Auth, { password, account }: z.infer<typeof deleteOrgSchema>) {
   if (a.demo) throw new HttpError(403, "Пробная компания удалится сама");
   if (!(await limit(`del:${a.userId}`, 5, 900))) throw new HttpError(429, "Слишком много попыток");
   const db = await systemDb();
   const [u] = await db.select().from(users).where(eq(users.id, a.userId));
   if (!(await verifyPassword(password, u.passwordHash))) throw new HttpError(400, "Неверный пароль");
-  await db.delete(organizations).where(eq(organizations.id, a.orgId));
+  await closePlan(a.orgId);
+  const next = await db.transaction(async (tx) => {
+    await tx.delete(organizations).where(eq(organizations.id, a.orgId));
+    const [other] = await tx.select({ orgId: memberships.orgId }).from(memberships).where(eq(memberships.userId, a.userId)).limit(1);
+    if (!other && account) await tx.delete(users).where(eq(users.id, a.userId));
+    return other?.orgId;
+  });
+  if (next) await startSession(a.userId, next);
+  else await endSession();
+  return { next: next ? "/app" : "/" };
 }
 
-// ───── Ссылка для команды разработки ─────
+// ───── Ссылка для команды ─────
 
 export const joinLinkSchema = z.object({ domain: z.string().trim().toLowerCase().max(100).regex(/^$|^([a-z0-9-]+\.)+[a-z]{2,}$/, "Домен вида company.ru").default("") });
-export const joinSchema = z.object({ token: z.string().min(20).max(100), name: nameSchema, email: emailSchema, password: z.string().min(1).max(200), title: z.string().trim().max(80).default("Разработчик") });
+export const joinSchema = z.object({ token: z.string().min(20).max(100), name: nameSchema, email: emailSchema, password: z.string().min(1).max(200), title: z.string().trim().max(80).default("Employee") });
 
-/** Одна многоразовая ссылка: по ней разработчик сам создаёт аккаунт и получает место на втором этаже. */
+/** Одна многоразовая ссылка: по ней коллега сам создаёт аккаунт. */
 export async function createJoinLink(a: Auth, i: z.infer<typeof joinLinkSchema>) {
   if (a.demo) throw new HttpError(403, "В демо-компании ссылка недоступна");
   const token = newToken();
   await (await systemDb()).update(organizations).set({ joinTokenHash: hashToken(token), joinDomain: i.domain || null }).where(eq(organizations.id, a.orgId));
-  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "join.created", subject: i.domain ? `Ссылка для команды (только @${i.domain})` : "Ссылка для команды", audit: true }));
+  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "join.created", subject: i.domain ? `@${i.domain}` : "", audit: true }));
   return { path: `/join#${token}` };
 }
 export async function disableJoinLink(a: Auth) {
   await (await systemDb()).update(organizations).set({ joinTokenHash: null, joinDomain: null }).where(eq(organizations.id, a.orgId));
-  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "join.disabled", subject: "Ссылка для команды отключена", audit: true }));
+  await tenant(a.orgId, (tx) => logEvent(tx, { ...byUser(a), type: "join.disabled", subject: "", audit: true }));
 }
 export async function joinLinkState(a: Auth) {
   const [o] = await (await systemDb()).select({ on: organizations.joinTokenHash, domain: organizations.joinDomain }).from(organizations).where(eq(organizations.id, a.orgId));
@@ -317,13 +379,12 @@ export async function acceptJoin(b: z.infer<typeof joinSchema>, ip: string) {
     const uid = existing?.id ?? (await tx.insert(users).values({ email: b.email, name: b.name, passwordHash }).returning({ id: users.id }))[0].id;
     const [m] = await tx.insert(memberships).values({ orgId: o.id, userId: uid, role: "member" }).onConflictDoNothing().returning();
     if (!m) throw new HttpError(409, "Вы уже в этой компании. Просто войдите");
-    await seatLock(tx, o.id);
-    const place = await freePlace(tx, o.id, 2), seat = place?.seat ?? null;
-    await tx.insert(staff).values({ orgId: o.id, kind: "human", userId: uid, name: existing?.name ?? b.name, title: b.title || "Разработчик", department: "dev", avatar: AVATARS[((seat ?? 0) * 5 + 3) % AVATARS.length], floor: place?.floor ?? 2, seat });
-    await tx.insert(events).values({ orgId: o.id, actorType: "user", actorId: uid, actorName: existing?.name ?? b.name, type: "member.joined", subject: "Присоединился к разработке по ссылке команды" });
+    await tx.insert(staff).values({ orgId: o.id, kind: "human", userId: uid, name: existing?.name ?? b.name, title: b.title || "Employee", department: "ops", avatar: "human" });
+    await tx.insert(events).values({ orgId: o.id, actorType: "user", actorId: uid, actorName: existing?.name ?? b.name, type: "member.joined", subject: "" });
     return uid;
   });
   await startSession(userId, o.id);
+  if (!existing) await sendVerification(userId, b.email);
 }
 
 // ───── Мой аккаунт ─────

@@ -1,4 +1,4 @@
 import { idParam, route } from "@/server/http/route";
-import { threadToContact } from "@/server/modules/inbox";
+import { linkSchema, threadToContact } from "@/server/modules/inbox";
 
-export const POST = route({}, ({ auth, params }) => threadToContact(auth, idParam(params)));
+export const POST = route({ body: linkSchema }, ({ auth, body, params }) => threadToContact(auth, idParam(params), body.contactId));

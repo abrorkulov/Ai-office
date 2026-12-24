@@ -66,7 +66,7 @@ export async function importContacts(a: Auth, csv: string) {
       add.push({ orgId: a.orgId, name, company: idx.company >= 0 ? clean(r[idx.company], 120) : "", email: validEmail ? email : "", phone: idx.phone >= 0 ? clean(r[idx.phone], 40) : "", notes: idx.notes >= 0 ? clean(r[idx.notes], 8000) : "" });
     }
     for (let i = 0; i < add.length; i += 500) await tx.insert(contacts).values(add.slice(i, i + 500));
-    await logEvent(tx, { ...byUser(a), type: "contact.imported", subject: `Импорт клиентов: ${add.length}`, audit: true });
+    await logEvent(tx, { ...byUser(a), type: "contact.imported", subject: String(add.length), audit: true });
     return { added: add.length, skipped, truncated: rows.length - 1 > MAX_ROWS };
   });
 }

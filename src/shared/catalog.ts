@@ -1,23 +1,21 @@
 // Справочники, общие для сервера и клиента.
 
-export const SEATS = 20;
-/** Этаж 1 — ИИ-сотрудники, этаж 2 — люди-разработчики. */
-export const FLOORS = {
-  1: { seats: 20, label: "1 этаж", title: "ИИ-отдел" },
-  2: { seats: 24, label: "2 этаж", title: "Разработка" },
-} as const;
-export type Floor = keyof typeof FLOORS;
-/** Сколько этажей может быть в здании компании. */
-export const MAX_FLOORS = 10;
-export const floorOf = (kind: "ai" | "human"): Floor => (kind === "ai" ? 1 : 2);
+/** Цвет света сотрудника: его экран и линия на полу офиса, пока он работает. */
+export const COLORS = [
+  { hex: "#9cc7ff", name: "Лёд" }, { hex: "#ffc09a", name: "Персик" }, { hex: "#8fe0c0", name: "Мята" }, { hex: "#c3b4ff", name: "Лаванда" },
+  { hex: "#ffacc0", name: "Роза" }, { hex: "#cfe08a", name: "Лайм" }, { hex: "#7fdbe6", name: "Бирюза" }, { hex: "#e6d3a8", name: "Песок" },
+  { hex: "#e3b0f0", name: "Сирень" }, { hex: "#8fb4ff", name: "Небо" }, { hex: "#b3d6a8", name: "Шалфей" }, { hex: "#d8d1c4", name: "Серебро" },
+];
+export const colorOf = (n: number | null | undefined) => (COLORS[(n ?? COLORS.length) - 1] ?? COLORS[COLORS.length - 1]).hex;
+/** Тот же цвет краской комнаты: на светлой стене он сам становится глубже (см. --tint-* в globals.css). */
+export const paintOf = (n: number | null | undefined) => `oklch(from ${colorOf(n)} var(--tint-l, l) calc(c * var(--tint-c, 1)) h)`;
+
+/** Внешность: у каждой роли своя, ещё три на выбор. У людей вместо неё буквы имени. */
+export const AVATARS = ["lead", "sales", "monitor", "research", "copy", "support", "assistant", "recruiter", "custom", "analyst", "planner", "editor", "human"] as const;
+export type Avatar = (typeof AVATARS)[number];
+
 export const PRESENCE = { available: "На месте", working: "Работаю", focus: "В фокусе", meeting: "На созвоне", break: "Перерыв" } as const;
 export type Presence = keyof typeof PRESENCE;
-
-export const AVATARS = [
-  "Business_Female_01", "Female_Adult_05", "Female_Adult_07", "Female_Adult_09", "Female_Adult_14", "Female_Adult_15",
-  "Business_Male_06", "Male_Adult_02", "Male_Adult_04", "Male_Adult_08", "Male_Adult_12", "Male_Adult_14",
-] as const;
-export type AvatarId = (typeof AVATARS)[number];
 
 export const DEPARTMENTS = {
   sales: { label: "Продажи", color: "#e4572e" },
@@ -32,6 +30,9 @@ export type Department = keyof typeof DEPARTMENTS;
 
 /** Инструменты. write — меняет данные или выходит наружу: в режиме «спрашивать» ждёт одобрения. */
 export const TOOLS = {
+  make_plan: { label: "Составлять план", hint: "Делит задачу на шаги", write: false, task: true },
+  finish_step: { label: "Отмечать шаги", hint: "Показывает, что сделано", write: false, task: true },
+  save_result: { label: "Сохранять результат", hint: "Кладёт готовую работу в документы", write: false, task: true },
   search_docs: { label: "Читать базу знаний", hint: "Регламенты, прайсы и ответы компании", write: false },
   search_contacts: { label: "Искать клиентов", hint: "Чтение базы клиентов и сделок", write: false },
   save_contact: { label: "Добавлять клиентов", hint: "Новые карточки в CRM", write: true },
@@ -51,6 +52,10 @@ export const TOOLS = {
   add_task_note: { label: "Писать в обсуждение задачи", hint: "Комментарий в задаче", write: true },
 } as const;
 export type ToolName = keyof typeof TOOLS;
+/** Служебные инструменты задачи: есть у каждого, пока он её выполняет. */
+export const TASK_TOOLS = (Object.keys(TOOLS) as ToolName[]).filter((k) => "task" in TOOLS[k]);
+/** Умения, которые человек включает и выключает сам. */
+export const SKILLS = (Object.keys(TOOLS) as ToolName[]).filter((k) => !("task" in TOOLS[k]));
 /** Действие уходит за пределы компании: одобряет только человек, автономия не действует. */
 export const isExternal = (n: string) => Object.hasOwn(TOOLS, n) && "external" in TOOLS[n as ToolName];
 
@@ -58,6 +63,7 @@ export interface Template {
   id: string;
   title: string;
   department: Department;
+  avatar: Avatar;
   pitch: string;
   instructions: string;
   tools: ToolName[];
@@ -70,66 +76,69 @@ export interface Template {
 
 export const TEMPLATES: Template[] = [
   {
-    id: "ceo", title: "Руководитель ИИ-отдела", department: "ops", lead: true, autonomy: "auto", effort: "high", dailyRunLimit: 80,
-    pitch: "Получает задачу от человека, делит её на части и раздаёт ИИ-сотрудникам так, чтобы никто не простаивал. Потом собирает общий итог.",
-    instructions: "Ты руководишь ИИ-сотрудниками компании. Получив задачу, сначала посмотри загрузку команды, затем раздели работу на независимые части и поручи каждую тому, у кого подходящие умения. В первую очередь загружай тех, кто свободен; не давай одному больше двух задач сразу. Формулируй поручение так, чтобы его можно было выполнить без вопросов: что сделать, какой нужен результат, срок. Сам работу исполнителей не делай. Когда все части готовы, проверь результаты и напиши человеку короткий итог: что сделано, что требует его решения.",
+    id: "ceo", title: "Manager", department: "ops", avatar: "lead", lead: true, autonomy: "auto", effort: "high", dailyRunLimit: 80,
+    pitch: "Takes a task from a person, splits it and hands the parts to AI workers so nobody sits idle. Then puts the result together.",
+    instructions: "You lead the company's AI employees. When you get a task, first look at who is busy, then split the work into independent parts and give each to someone with the right skills. Load the free ones first; never give one person more than two tasks at once. Word each task so it can be done without questions: what to do, what result is needed, by when. Do not do the employees' work yourself. When all parts are ready, check the results and write the person a short summary: what is done and what needs their decision.",
     tools: ["search_docs", "team_status", "delegate_task", "task_progress", "list_tasks", "add_task_note"],
   },
   {
-    id: "sales", title: "Менеджер по продажам", department: "sales",
-    pitch: "Ведёт воронку: находит забытые сделки, готовит письма, предлагает следующий шаг.",
-    instructions: "Ты ведёшь продажи компании. Прежде чем советовать, посмотри клиентов и сделки. Для каждой сделки называй следующий шаг и срок. Не выдумывай факты о клиенте: если данных нет, так и скажи.",
+    id: "sales", title: "Sales manager", department: "sales", avatar: "sales",
+    pitch: "Runs the pipeline: finds forgotten deals, drafts emails, suggests the next step.",
+    instructions: "You run the company's sales. Look at the clients and deals before you advise. Name the next step and its date for every deal. Never make up facts about a client: if there is no data, say so.",
     tools: ["search_docs", "search_contacts", "save_contact", "add_contact_note", "create_deal", "move_deal", "draft_message", "list_tasks", "create_task"],
   },
   {
-    id: "monitor", title: "Инженер мониторинга", department: "ops",
-    pitch: "Следит, чтобы сайты и сервисы работали. Замечает сбой раньше клиентов.",
-    instructions: "Ты следишь за доступностью сайтов компании. Отвечай по результатам реальных проверок, называй время и код ответа. При сбое перечисли, что проверить в первую очередь.",
+    id: "monitor", title: "Monitoring engineer", department: "ops", avatar: "monitor",
+    pitch: "Watches that sites and services work. Notices a failure before clients do.",
+    instructions: "You watch the availability of the company's websites. Answer from the results of real checks and name the time and response code. When something is down, list what to check first.",
     tools: ["search_docs", "site_status", "add_monitor", "read_web_page", "list_tasks", "create_task"],
   },
   {
-    id: "research", title: "Аналитик рынка", department: "marketing",
-    pitch: "Читает сайты конкурентов и новости, собирает короткие сводки со ссылками.",
-    instructions: "Ты исследуешь рынок. Открывай страницы по ссылкам, которые дал человек. Каждый вывод подтверждай ссылкой. Отделяй факты от предположений.",
+    id: "research", title: "Market analyst", department: "marketing", avatar: "research",
+    pitch: "Reads competitor sites and news, writes short summaries with links.",
+    instructions: "You research the market. Open pages from the links a person gave you. Back every conclusion with a link. Keep facts and guesses apart.",
     tools: ["search_docs", "read_web_page", "list_tasks", "create_task"],
   },
   {
-    id: "copy", title: "Редактор", department: "marketing",
-    pitch: "Пишет посты, письма и тексты для сайта. Держит единый голос компании.",
-    instructions: "Ты редактор компании. Пиши ясно, конкретно и без штампов. Если не хватает фактов, задай вопрос вместо выдумки.",
+    id: "copy", title: "Editor", department: "marketing", avatar: "copy",
+    pitch: "Writes posts, letters and site copy. Keeps the company's voice.",
+    instructions: "You are the company's editor. Write clearly, concretely and without clichés. If facts are missing, ask instead of making them up.",
     tools: ["search_docs", "read_web_page", "draft_message", "list_tasks"],
   },
   {
-    id: "support", title: "Специалист поддержки", department: "support",
-    pitch: "Готовит ответы клиентам, смотрит их историю в CRM, сложное передаёт людям.",
-    instructions: "Ты отвечаешь клиентам. Сначала найди клиента в CRM. Готовь ответ черновиком. Не обещай сроков, скидок и возвратов без подтверждения человека.",
+    id: "support", title: "Support specialist", department: "support", avatar: "support",
+    pitch: "Drafts replies to clients, checks their history in the CRM, passes hard cases to people.",
+    instructions: "You answer clients. First find the client in the CRM. Prepare the reply as a draft. Do not promise dates, discounts or refunds without a person's confirmation.",
     tools: ["search_docs", "search_contacts", "add_contact_note", "draft_message", "create_task", "list_tasks"],
   },
   {
-    id: "assistant", title: "Личный помощник", department: "ops",
-    pitch: "Разбирает задачи, раздаёт поручения коллегам, собирает итоги дня.",
-    instructions: "Ты помощник руководителя. Разбивай просьбы на задачи, поручай подходящим коллегам и коротко отчитывайся, что сделано и что ждёт решения.",
+    id: "assistant", title: "Personal assistant", department: "ops", avatar: "assistant",
+    pitch: "Sorts tasks, hands out errands, sums up the day.",
+    instructions: "You assist the manager. Break requests into tasks, hand them to the right colleagues and report briefly on what is done and what is waiting for a decision.",
     tools: ["search_docs", "list_tasks", "create_task", "search_contacts", "site_status"],
   },
   {
-    id: "recruiter", title: "Рекрутер", department: "hr",
-    pitch: "Составляет вакансии, вопросы к интервью и письма кандидатам.",
-    instructions: "Ты помогаешь нанимать людей. Оценивай только профессиональные качества. Не запрашивай и не учитывай возраст, пол, семейное положение, здоровье и происхождение.",
+    id: "recruiter", title: "Recruiter", department: "hr", avatar: "recruiter",
+    pitch: "Writes job posts, interview questions and letters to candidates.",
+    instructions: "You help hire people. Judge professional qualities only. Never ask for or take into account age, gender, marital status, health or origin.",
     tools: ["search_docs", "draft_message", "list_tasks", "create_task"],
   },
   {
-    id: "custom", title: "Своя должность", department: "ops",
-    pitch: "Пустой сотрудник: опишите роль сами и выберите, что ему можно.",
+    id: "custom", title: "Custom role", department: "ops", avatar: "custom",
+    pitch: "Describe the role yourself and choose what it may do.",
     instructions: "", tools: ["search_docs", "list_tasks"],
   },
 ];
 
 export const PROVIDERS = {
-  anthropic: { label: "Claude (Anthropic)", models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], hint: "Ключ с console.anthropic.com" },
+  anthropic: { label: "Claude (Anthropic)", models: ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"], hint: "Ключ с console.anthropic.com" },
   openai: { label: "OpenAI", models: [], hint: "Ключ с platform.openai.com. Название модели впишите сами" },
   compatible: { label: "Совместимый с OpenAI API", models: [], hint: "Любой сервис с адресом вида https://…/v1" },
 } as const;
 export type Provider = keyof typeof PROVIDERS;
+
+/** Валюты сделок; первая предлагается по умолчанию. */
+export const CURRENCIES = ["USD", "EUR", "UZS", "KZT", "RUB"] as const;
 
 export const DEAL_STAGES = {
   new: { label: "Новая", color: "#7b8794" },

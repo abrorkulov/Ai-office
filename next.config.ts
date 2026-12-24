@@ -8,8 +8,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self' blob: data:${dev ? " ws:" : ""}`,
-  "worker-src 'self' blob:",
+  `connect-src 'self' blob:${dev ? " ws:" : ""}`,
   "frame-ancestors 'none'",
   "form-action 'self'",
   "base-uri 'none'",
@@ -34,15 +33,13 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   // SQL-миграции читаются с диска — кладём их в серверный бандл.
-  outputFileTracingIncludes: { "/api/**/*": ["./drizzle/**/*"] },
+  // Витрине без базы нужен ещё и сам PGlite: в офис заходят и страницы, и API.
+  outputFileTracingIncludes: process.env.SHOWCASE === "true" ? { "/**/*": ["./drizzle/**/*", "./node_modules/@electric-sql/pglite/dist/*.{js,wasm,data}"] } : { "/api/**/*": ["./drizzle/**/*"] },
   turbopack: {
     rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },
   },
   async headers() {
-    return [
-      { source: "/:path*", headers: security },
-      { source: "/office/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
-    ];
+    return [{ source: "/:path*", headers: security }];
   },
 };
 

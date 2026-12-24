@@ -10,6 +10,6 @@ export const maxDuration = 300;
 export async function GET(req: NextRequest) {
   const secret = env().CRON_SECRET;
   if (!secret || !safeEqual(req.headers.get("authorization") ?? "", `Bearer ${secret}`)) return json({ error: "Нет доступа" }, { status: 401 });
-  await tick();
+  await tick(120_000);
   return json({ ok: true });
 }

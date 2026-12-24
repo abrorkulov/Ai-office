@@ -1,6 +1,6 @@
 import { kick } from "@/server/http/kick";
 import { idParam, route } from "@/server/http/route";
-import { decide, decisionSchema } from "@/server/modules/work";
+import { decide, decisionSchema } from "@/server/modules/approvals";
 
 export const maxDuration = 300;
 

@@ -1,8 +1,13 @@
-import type { Metadata } from "next";
-import { TodayPage } from "@/features/today/today";
+import { Suspense } from "react";
+import { HomePage } from "@/features/home/page";
 
-export const metadata: Metadata = { title: "Сегодня" };
+// вместо страницы может стоять экран оплаты или подтверждения почты
+export const instant = false;
 
 export default function Page() {
-  return <TodayPage />;
+  return (
+    <Suspense>
+      <HomePage />
+    </Suspense>
+  );
 }

@@ -2,297 +2,151 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useState, type ComponentType } from "react";
-import { LayoutGroup, motion } from "motion/react";
-import { LangSwitch, useT, T } from "@/shared/i18n";
-import * as Menu from "@radix-ui/react-dropdown-menu";
+import { useEffect, useState } from "react";
+import { Building2, LogOut, Menu as Burger, Plus, UserRound, X } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { BarChart3, BookOpen, Building2, CalendarDays, CheckCheck, ChevronsUpDown, CircleDollarSign, Code2, Contact, Inbox, LogOut, Menu as MenuIcon, Plus, Search, Settings, SquareCheckBig, Users, X } from "lucide-react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import clsx from "clsx";
 import { api } from "@/shared/api";
-import { PRESENCE, type Presence } from "@/shared/catalog";
+import { LANGS, useI18n } from "@/shared/i18n";
 import { openFresh } from "@/shared/navigate";
-import { Portrait } from "@/ui/kit";
-import { STATUS } from "../staff/status";
-import { NewTask } from "../tasks/tasks";
-import { useAction, useMe, useOverview, useStaff } from "./data";
-import { Bell } from "./notifications";
-import { Palette } from "./palette";
+import { initials } from "@/ui/person";
+import { Button, Field, IconButton, Input, Modal } from "@/ui/kit";
+import { Logo, Mark } from "@/ui/logo";
+import { roomIndex, roomOf, ROOMS, type RoomId } from "@/ui/rooms";
+import { ComposerProvider, useComposer } from "../tasks/composer";
+import { useAct, useMe, useOverview } from "./data";
 
-type Item = { color?: string; href: string; label: string; icon: ComponentType<{ size?: number; strokeWidth?: number }>; count?: "pending" | "review"; admin?: boolean };
-const GROUPS: { title?: string; items: Item[] }[] = [
-  { items: [
-    { href: "/app", label: "Сегодня", icon: Inbox, color: "#7c7cf2" },
-    { href: "/app/approvals", label: "Решения", icon: CheckCheck, color: "#f59e0b", count: "pending" },
-    { href: "/app/tasks", label: "Задачи", icon: SquareCheckBig, color: "#22c55e", count: "review" },
-    { href: "/app/calendar", label: "Календарь", icon: CalendarDays, color: "#0ea5e9" },
-  ] },
-  { title: "Офис", items: [
-    { href: "/app/office", label: "3D-офис", icon: Building2, color: "#14b8a6" },
-    { href: "/app/dev", label: "Разработка", icon: Code2, color: "#3b82f6" },
-    { href: "/app/team", label: "Команда", icon: Users, color: "#a855f7" },
-  ] },
-  { title: "Компания", items: [
-    { href: "/app/crm", label: "Клиенты", icon: Contact, color: "#ec4899" },
-    { href: "/app/knowledge", label: "Знания", icon: BookOpen, color: "#f97316" },
-    { href: "/app/reports", label: "Отчёты", icon: BarChart3, color: "#06b6d4", admin: true },
-    { href: "/app/usage", label: "Расходы ИИ", icon: CircleDollarSign, color: "#eab308", admin: true },
-    { href: "/app/settings", label: "Настройки", icon: Settings, color: "#94a3b8" },
-  ] },
-];
-const ALL = GROUPS.flatMap((g) => g.items);
-const titleOf = (path: string) => (path.startsWith("/app/team/") ? "Сотрудник" : ALL.find((i) => (i.href === "/app" ? path === i.href : path.startsWith(i.href)))?.label ?? "");
-
-export async function logout() {
-  await api.post("/auth/logout").catch(() => {});
-  openFresh("/");
+/** Сколько решений ждут человека: число горит на окне офиса. */
+function useWaiting() {
+  const { data } = useOverview();
+  return (data?.approvals.length ?? 0) + (data?.tasks.filter((x) => x.status === "review" && !x.parentId).length ?? 0);
 }
 
-export function Frame({ children }: { children: React.ReactNode }) {
-  const t = useT();
-  const path = usePathname();
-  const [palette, setPalette] = useState(false), [drawer, setDrawer] = useState(false), [task, setTask] = useState(false);
-  const full = path === "/app/office";
-
-  // «я на месте»: раз в 40 секунд, пока вкладка открыта
-  useEffect(() => {
-    const beat = () => document.visibilityState === "visible" && void api.post("/me/presence").catch(() => {});
-    beat();
-    const t = setInterval(beat, 40_000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPalette((v) => !v);
-      } else if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "n" && !document.querySelector("[role=dialog]")) {
-        e.preventDefault();
-        setTask(true);
-      }
-    };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, []);
-
+/** Вечерний фасад: в пустых комнатах темно, под курсором зажигается свет и выезжает вывеска, открытая комната горит и сливается со страницей. */
+function Facade() {
+  const { t } = useI18n(), compose = useComposer(), here = roomOf(usePathname()), wait = useWaiting();
   return (
-    <div className="min-h-dvh bg-panel lg:flex">
-      <aside className="side sticky top-0 hidden h-dvh w-[236px] shrink-0 flex-col px-2.5 pb-2.5 pt-2.5 lg:flex">
-        <Sidebar onSearch={() => setPalette(true)} />
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1.5 border-b border-line bg-panel/90 px-3 backdrop-blur sm:px-5">
-          <button type="button" aria-label="Меню" onClick={() => setDrawer(true)} className="-ml-1 grid size-8 place-items-center rounded-md text-ink-2 hover:bg-sunk lg:hidden"><MenuIcon size={18} /></button>
-          <Crumbs path={path} />
-          <span className="flex-1" />
-          <button type="button" onClick={() => setPalette(true)} className="hidden h-8 w-56 items-center gap-2 rounded-md border border-line bg-page px-2.5 text-[12.5px] text-ink-3 hover:border-line-2 hover:text-ink-2 md:flex">
-            <Search size={14} />
-            <span className="flex-1 text-left">{t("Поиск")}</span>
-            <kbd className="font-mono text-[11px]">Ctrl K</kbd>
-          </button>
-          <button type="button" aria-label="Поиск" onClick={() => setPalette(true)} className="grid size-8 place-items-center rounded-md text-ink-2 hover:bg-sunk md:hidden"><Search size={17} /></button>
-          <Bell />
-          <button type="button" onClick={() => setTask(true)} title="Новая задача (N)" className="flex h-8 items-center gap-1.5 rounded-md bg-brand px-2.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgb(67_67_181/0.35)] hover:bg-ink/85">
-            <Plus size={15} strokeWidth={2.2} /><span className="hidden sm:inline">{t("Задача")}</span>
-          </button>
-        </header>
-
-        <main className={clsx("min-w-0 flex-1", full && "relative")}>
-          {full ? <div className="relative h-[calc(100dvh-48px)] overflow-hidden">{children}</div> : <div key={path} className="mx-auto w-full max-w-[1240px] animate-rise px-4 pb-16 pt-6 sm:px-8 lg:pt-7">{children}</div>}
-        </main>
-      </div>
-
-      <Dialog.Root open={drawer} onOpenChange={setDrawer}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/25 lg:hidden" />
-          <Dialog.Content aria-describedby={undefined} className="side fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col px-2.5 pb-2.5 pt-2.5 shadow-2xl lg:hidden">
-            <Dialog.Title className="sr-only"><T>Меню</T></Dialog.Title>
-            <Dialog.Close className="absolute right-2.5 top-3 grid size-8 place-items-center rounded-md text-ink-3 hover:bg-sunk" aria-label="Закрыть"><X size={17} /></Dialog.Close>
-            <Sidebar onSearch={() => { setDrawer(false); setPalette(true); }} onNavigate={() => setDrawer(false)} />
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-      <Palette open={palette} onClose={() => setPalette(false)} />
-      {task && <NewTask onClose={() => setTask(false)} />}
+    <div className="flex h-full flex-col">
+      <Link href="/app" data-room="office" aria-label={t("Офис")} className="grid h-[64px] shrink-0 place-items-center bg-ground text-ink"><Mark size={34} /></Link>
+      <nav aria-label={t("Разделы")} className="flex min-h-0 flex-1 flex-col">
+        {ROOMS.map(({ id, href, label, icon: Icon }) => {
+          const n = id === "office" ? wait : 0;
+          return (
+            <Link key={id} href={href} data-room={id} aria-current={id === here ? "page" : undefined} className="group relative min-h-0 flex-1 outline-offset-[-4px] hover:z-10 focus-visible:z-10">
+              <span className="absolute inset-y-0 left-0 flex w-full items-center overflow-hidden bg-[color-mix(in_oklab,var(--wall)_16%,#130c09)] text-[color-mix(in_oklab,#f6ecdd_80%,#130c09)] transition-[width,background-color,color] duration-[380ms] ease-out-soft group-hover:w-[330px] group-hover:bg-ground group-hover:text-ink group-focus-visible:w-[330px] group-focus-visible:bg-ground group-focus-visible:text-ink group-aria-[current]:!w-full group-aria-[current]:bg-ground group-aria-[current]:text-ink"><i aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-[color-mix(in_oklab,var(--wall)_82%,#fff)] group-aria-[current]:hidden" />
+                <span className="relative flex w-[88px] shrink-0 flex-col items-center gap-1 text-xs font-medium leading-none"><Icon size={22} strokeWidth={1.7} /><span className="transition-opacity duration-200 group-hover:opacity-0 group-focus-visible:opacity-0 group-aria-[current]:!opacity-100 group-aria-[current]:font-bold">{t(label)}</span>{n > 0 && <b className="tnum absolute -top-1.5 right-4 grid h-5 min-w-5 place-items-center rounded-full bg-sun px-1 text-xs font-bold text-ground">{n}</b>}</span>
+                <span aria-hidden className="sign -translate-x-3 whitespace-nowrap text-[68px] opacity-0 transition-[opacity,transform] duration-300 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 group-aria-[current]:hidden">{t(label)}</span>
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
+      <button type="button" data-room="office" title={t("Новая задача")} aria-label={t("Новая задача")} onClick={() => compose()} className="grid h-[64px] shrink-0 place-items-center bg-ink text-ground outline-offset-[-4px] transition-colors hover:bg-sun"><Plus size={28} strokeWidth={1.8} /></button>
+      <div data-room="office" className="grid h-[56px] shrink-0 place-items-center bg-ground text-ink"><Account /></div>
     </div>
   );
 }
 
-function Crumbs({ path }: { path: string }) {
-  const me = useMe().data, t = useT();
-  return (
-    <nav aria-label="Где вы" className="flex min-w-0 items-center gap-1.5 text-[13px]">
-      <span className="hidden truncate text-ink-3 sm:inline">{me?.orgName}</span>
-      <span className="hidden text-line-2 sm:inline">/</span>
-      <span className="truncate font-medium">{t(titleOf(path))}</span>
-    </nav>
-  );
-}
-
-function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: () => void }) {
-  void onSearch;
+function Account({ wide }: { wide?: boolean }) {
+  const { t, lang, setLang } = useI18n();
+  const { data: me } = useMe(), [open, setOpen] = useState(false);
+  const item = "flex h-10 cursor-pointer items-center gap-2.5 rounded-sm px-3 font-semibold outline-none data-[highlighted]:bg-ground-2";
   return (
     <>
-      <Company />
-      <Suspense>
-        <Nav onNavigate={onNavigate} />
-      </Suspense>
-      <Floors onNavigate={onNavigate} />
-      <DemoNote />
-      <LangSwitch dark className="mb-2 w-fit" />
-      <Me />
+    <Menu.Root modal={false}>
+      <Menu.Trigger className={clsx("flex min-w-0 shrink-0 items-center gap-2.5 text-left", wide ? "mx-2 h-12 flex-1 rounded-md px-2" : "rounded-full outline-offset-2")} title={me?.userName} aria-label={t("Меню аккаунта")}>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-line-2 bg-ground-2 text-xs font-bold">{initials(me?.userName ?? "")}</span>
+        {wide && <span className="min-w-0 flex-1 leading-tight"><b className="block truncate text-sm">{me?.userName}</b><span className="block truncate text-xs text-ink-3">{me?.orgName}</span></span>}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content data-room="office" side={wide ? "top" : "right"} align="end" sideOffset={10} collisionPadding={12} className="z-[60] w-60 rounded-md border border-line-2 bg-paper p-1.5 text-ink shadow-[0_16px_40px_rgb(0_0_0/0.5)] motion-safe:animate-arrive">
+          <p className="truncate px-3 pb-2 pt-1.5 text-sm text-ink-3">{me?.orgName}</p>
+          <div className="mb-1.5 flex rounded-sm bg-ground p-1">
+            {LANGS.map((l) => <button key={l.id} type="button" aria-pressed={lang === l.id} onClick={() => setLang(l.id)} className={clsx("h-8 flex-1 rounded-sm text-sm font-semibold", lang === l.id ? "bg-ground-2" : "text-ink-2")}>{l.short}</button>)}
+          </div>
+          {(me?.orgs.length ?? 0) > 1 && me!.orgs.filter((o) => o.id !== me!.orgId).map((o) => <Menu.Item key={o.id} className={item} onSelect={() => void api.post("/auth/switch", { orgId: o.id }).then(() => openFresh("/app"))}>{o.name}</Menu.Item>)}
+          <Menu.Item asChild><Link href="/app/settings?s=me" className={item}><UserRound size={18} />{t("Мой аккаунт")}</Link></Menu.Item>
+          {me && !me.demo && <Menu.Item className={item} onSelect={() => setOpen(true)}><Building2 size={18} />{t("Новая компания")}</Menu.Item>}
+          <Menu.Item className={item} onSelect={() => void api.post("/auth/logout").finally(() => openFresh("/"))}><LogOut size={18} />{t("Выйти")}</Menu.Item>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+    <Modal open={open} onClose={() => setOpen(false)} title="Новая компания">{open && <NewCompany />}</Modal>
     </>
   );
 }
 
-function Nav({ onNavigate }: { onNavigate?: () => void }) {
-  const path = usePathname();
-  const o = useOverview().data, me = useMe().data, t = useT();
-  const active = (href: string) => (href === "/app" ? path === href : path.startsWith(href));
+/** Вторая компания того же человека: отдельный офис, свои люди, ключи и данные. */
+function NewCompany() {
+  const { t } = useI18n(), paid = useMe().data?.paid, [name, set] = useState("");
+  const make = useAct(() => api.post("/org", { company: name.trim() }), () => openFresh("/app"));
+  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); make.mutate(); }}><p className="text-ink-2">{t("Отдельный офис со своими людьми, ключами и данными. Переключаться можно в этом меню.")}{paid && ` ${t("Тариф у каждой компании свой.")}`}</p><Field label="Название компании">{(p) => <Input {...p} required autoFocus maxLength={80} value={name} onChange={(e) => set(e.target.value)} />}</Field><div className="flex justify-end"><Button type="submit" busy={make.isPending}>{t("Создать компанию")}</Button></div></form>;
+}
+
+/** На телефоне фасад открывается во весь экран: девять окон с вывесками. */
+function TopBar({ room }: { room: RoomId }) {
+  const { t } = useI18n();
+  const compose = useComposer(), path = usePathname(), wait = useWaiting();
+  // меню открыто только для той страницы, где его открыли: переход закрывает его сам
+  const [at, setAt] = useState<string | null>(null);
   return (
-    <nav className="mt-3 flex-1 space-y-4 overflow-y-auto" aria-label="Разделы">
-      <LayoutGroup id="nav">
-        {GROUPS.map((g, gi) => (
-          <div key={gi}>
-            {g.title && <p className="mb-0.5 px-2 text-[11.5px] font-medium text-ink-3">{t(g.title)}</p>}
-            <ul className="space-y-px">
-              {g.items.filter((i) => !i.admin || me?.role !== "member").map(({ href, label, icon: Icon, count, color = "#94a3b8" }) => {
-                const n = count === "pending" ? (o?.pending ?? 0) : count === "review" ? (o?.review ?? 0) : 0;
-                const on = active(href);
-                return (
-                  <li key={href}>
-                    <Link href={href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={clsx("relative flex h-[32px] items-center gap-2.5 rounded-lg px-1.5 text-[13px] transition-colors", on ? "font-medium text-ink" : "text-ink-2 hover:bg-ink/[0.04] hover:text-ink")}>
-                      {on && <motion.span layoutId="nav-active" transition={{ type: "spring", stiffness: 600, damping: 45 }} className="absolute inset-0 rounded-lg bg-panel" />}
-                      <span className="relative grid size-[22px] place-items-center rounded-md transition-colors" style={{ background: on ? color : `color-mix(in srgb, ${color} 22%, transparent)`, color: on ? "#fff" : color }}><Icon size={13.5} strokeWidth={2.1} /></span>
-                      <span className="relative flex-1">{t(label)}</span>
-                      {n > 0 && <span className={clsx("tnum relative min-w-[18px] rounded px-1 text-center text-[11px] leading-[18px]", count === "pending" ? "bg-signal font-semibold text-white" : "text-ink-3")}>{n}</span>}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </LayoutGroup>
-    </nav>
+    <header data-room={room} className="sticky top-0 z-30 flex h-14 items-center gap-1 bg-ground px-2 text-ink lg:hidden">
+      <Dialog.Root open={at === path} onOpenChange={(v) => setAt(v ? path : null)}>
+        <Dialog.Trigger asChild><IconButton label="Меню"><Burger size={24} /></IconButton></Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Content aria-describedby={undefined} data-room="office" className="fixed inset-0 z-50 flex flex-col bg-ground text-ink">
+            <Dialog.Title className="sr-only">{t("Меню")}</Dialog.Title>
+            <div className="flex h-14 shrink-0 items-center justify-between pl-4 pr-2"><Logo size={28} /><Dialog.Close asChild><IconButton label="Закрыть"><X size={24} /></IconButton></Dialog.Close></div>
+            <nav aria-label={t("Разделы")} className="flex min-h-0 flex-1 flex-col">
+              {ROOMS.map(({ id, href, label }, i) => (
+                <Link key={id} href={href} data-room={id} aria-current={id === room ? "page" : undefined} className="flex min-h-0 flex-1 items-center justify-between bg-ground px-4 text-ink motion-safe:animate-[unfold_.45s_var(--ease-out-soft)_both]" style={{ animationDelay: `${i * 28}ms` }}>
+                  <span className="sign text-[min(9.4dvh,72px)]">{t(label)}</span>{id === "office" && wait > 0 && <b className="tnum grid h-7 min-w-7 place-items-center rounded-full bg-sun px-2 text-sm text-ground">{wait}</b>}{id === room && id !== "office" && <i className="size-3 rounded-full bg-ink" />}
+                </Link>
+              ))}
+            </nav>
+            <div className="flex h-16 shrink-0 items-center"><Account wide /></div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <Link href="/app"><Logo size={26} /></Link>
+      <Button size="sm" className="ml-auto mr-1" onClick={() => compose()}><Plus size={18} />{t("Задача")}</Button>
+    </header>
   );
 }
 
-/** Этажи: кто сейчас в офисе. Нажатие ведёт на этаж в 3D. */
-function Floors({ onNavigate }: { onNavigate?: () => void }) {
-  const t = useT();
-  const staff = useStaff().data;
-  const ai = staff?.filter((s) => s.kind === "ai") ?? [], people = staff?.filter((s) => s.kind === "human") ?? [];
-  const rows = [
-    { n: 2, title: "Люди", href: "/app/office?floor=2", list: people, live: people.filter((s) => s.status !== "offline").length, note: "в сети" },
-    { n: 1, title: "ИИ", href: "/app/office", list: ai, live: ai.filter((s) => s.status === "working").length, note: "работают" },
-  ];
+/** Стены: прежняя остаётся сзади, новая раскрывается из своего окна на фасаде. */
+function Walls({ room }: { room: RoomId }) {
+  const [now, setNow] = useState(room), [was, setWas] = useState<RoomId | null>(null);
+  if (room !== now) { setWas(now); setNow(room); }
+  const cell = "(100dvh - 184px) / 9", i = roomIndex(now);
   return (
-    <div className="mb-2 border-t border-line pt-2" aria-label="Этажи офиса">
-      {rows.map((f) => (
-        <Link key={f.n} href={f.href} onClick={onNavigate} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] hover:bg-ink/[0.04]">
-          <span className="tnum w-4 font-mono text-[11px] text-ink-3">{f.n}F</span>
-          <span className="flex-1 truncate text-ink-2">{t(f.title)}</span>
-          <span className="flex gap-[3px]" aria-hidden>
-            {f.list.slice(0, 7).map((s) => <i key={s.id} className="live-dot size-[5px]" data-live={s.status === "working" || s.status === "focus" ? 1 : 0} style={{ background: STATUS[s.status].color, color: STATUS[s.status].color }} />)}
-          </span>
-          <span className="tnum w-9 text-right text-[11.5px] text-ink-3" title={`${f.live} ${f.note}`}>{f.live}/{f.list.length}</span>
-        </Link>
-      ))}
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 lg:left-[88px]">
+      {was && <div data-room={was} className="wall absolute inset-0 bg-ground" />}
+      <div key={now} data-room={now} className={clsx("wall absolute inset-0 bg-ground", was && "motion-safe:animate-[door_.72s_cubic-bezier(.7,0,.15,1)_both]")} style={{ "--t": `calc(64px + ${cell} * ${i})`, "--b": `calc(120px + ${cell} * ${8 - i})` } as React.CSSProperties} />
     </div>
   );
 }
 
-function CompanyName({ className }: { className?: string }) {
-  const me = useMe().data;
+function Shell({ children }: { children: React.ReactNode }) {
+  const room = roomOf(usePathname());
+  useEffect(() => {
+    // вернулись после оплаты: номер платежа в адресе больше не нужен
+    if (new URLSearchParams(location.search).has("paid")) window.history.replaceState(null, "", location.pathname);
+    // отметка «в сети» для людей
+    const beat = () => document.visibilityState === "visible" && void api.post("/me/presence", {}).catch(() => {});
+    beat();
+    const id = setInterval(beat, 45_000);
+    return () => clearInterval(id);
+  }, []);
   return (
-    <span className={clsx("flex min-w-0 items-center gap-2", className)}>
-      <span className="grid size-[22px] shrink-0 place-items-center rounded-md bg-gradient-to-br from-brand to-[#a855f7] text-[11px] font-semibold text-white">{me?.orgName.trim()[0]?.toUpperCase() ?? ""}</span>
-      <span className="truncate text-[13.5px] font-semibold">{me?.orgName}</span>
-    </span>
+    <div data-room={room} className="text-ink lg:pl-[88px]">
+      <Walls room={room} />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[88px] lg:block"><Facade /></aside>
+      <TopBar room={room} />
+      {/* офис занимает всё окно, остальные комнаты идут с полями */}
+      <main key={room} className={clsx("relative z-[1] motion-safe:animate-[arrive_.55s_.26s_var(--ease-out-soft)_both]", room === "office" ? "min-w-0" : "mx-auto flex min-h-[calc(100dvh-56px)] w-full max-w-[2200px] flex-col px-4 pb-10 pt-3 sm:px-6 lg:min-h-dvh lg:px-10 lg:pt-9")}>{children}</main>
+    </div>
   );
 }
-
-function Company() {
-  const t = useT();
-  const me = useMe().data;
-  const change = useAction((orgId: string) => api.post("/auth/switch", { orgId }), { done: () => openFresh("/app") });
-  if (!me) return <div className="h-9" />;
-  return (
-    <Menu.Root>
-      <Menu.Trigger className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-ink/[0.04]">
-        <CompanyName className="flex-1" />
-        <ChevronsUpDown size={14} className="text-ink-3" aria-hidden />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content align="start" sideOffset={4} className={MENU}>
-          <p className="px-2 pb-1 pt-1 text-[11.5px] text-ink-3">{t("Компании")}</p>
-          {me.orgs.map((o) => (
-            <Item key={o.id} disabled={o.id === me.orgId} onSelect={() => change.mutate(o.id)}>
-              <span className="grid size-5 place-items-center rounded bg-sunk text-[10.5px] font-semibold ring-1 ring-line">{o.name.trim()[0]?.toUpperCase()}</span>
-              <span className="flex-1 truncate">{o.name}</span>
-              {o.id === me.orgId && <span className="text-[11.5px] text-ink-3">{t("сейчас")}</span>}
-            </Item>
-          ))}
-          <Menu.Separator className="my-1 h-px bg-line" />
-          <Menu.Item asChild><Link href="/app/settings" className={ITEM}>{t("Настройки компании")}</Link></Menu.Item>
-          <Menu.Item asChild><a href="/register" className={ITEM}>{t("Создать ещё одну компанию")}</a></Menu.Item>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
-
-function DemoNote() {
-  const t = useT();
-  const me = useMe().data;
-  const [now] = useState(() => Date.now());
-  if (!me?.demo || !me.demoExpiresAt) return null;
-  const h = Math.max(1, Math.ceil((new Date(me.demoExpiresAt).getTime() - now) / 3600_000));
-  return (
-    <a href="/register" className="group mb-2 flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[12px] hover:bg-ink/5" title="Пробная компания с вымышленными данными">
-      <span className="whitespace-nowrap text-ink-3">{t("Пробный")} · <span className="tnum">{h} {t("ч")}</span></span>
-      <span className="whitespace-nowrap font-medium text-ink group-hover:underline">{t("Своя компания")} →</span>
-    </a>
-  );
-}
-
-function Me() {
-  const me = useMe().data, t = useT();
-  const mine = useStaff().data?.find((s) => s.me);
-  const presence = useAction((p: Presence) => api.post("/me/presence", { presence: p }), { refresh: ["staff"] });
-  if (!me) return <div className="h-10" />;
-  return (
-    <Menu.Root>
-      <Menu.Trigger className="flex w-full items-center gap-2 rounded-md p-1.5 text-left hover:bg-ink/[0.04]">
-        {mine ? <Portrait avatar={mine.avatar} name={me.userName} size={26} /> : <span className="size-[26px] rounded-full bg-line" />}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[12.5px] font-medium leading-tight">{me.userName}</span>
-          {mine && <span className="flex items-center gap-1 text-[11.5px] leading-tight text-ink-3"><i className="size-1.5 rounded-full" style={{ background: STATUS[mine.status].color }} />{t(STATUS[mine.status].label)}</span>}
-        </span>
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content side="top" align="start" sideOffset={6} className={MENU}>
-          <p className="px-2 pb-1 pt-1 text-[11.5px] text-ink-3">{t("Статус")}</p>
-          {(Object.keys(PRESENCE) as Presence[]).map((k) => (
-            <Item key={k} onSelect={() => presence.mutate(k)}>
-              <i className="size-1.5 rounded-full" style={{ background: STATUS[k === "available" ? "idle" : k].color }} />
-              {t(PRESENCE[k])}
-            </Item>
-          ))}
-          <Menu.Separator className="my-1 h-px bg-line" />
-          {mine && <Menu.Item asChild><Link href={`/app/team/${mine.id}`} className={ITEM}>{t("Моё рабочее место")}</Link></Menu.Item>}
-          <Item onSelect={() => void logout()}><LogOut size={14} /> {t("Выйти")}</Item>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
-const MENU = "z-50 min-w-56 rounded-lg border border-line bg-panel p-1 text-[13px] shadow-[0_12px_32px_-8px_rgb(10_10_11/0.2)]";
-const ITEM = "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 outline-none data-disabled:cursor-default data-disabled:text-ink-3 data-highlighted:bg-sunk";
-function Item({ children, ...p }: React.ComponentProps<typeof Menu.Item>) {
-  return <Menu.Item {...p} className={ITEM}>{children}</Menu.Item>;
-}
-export { ALL as NAV_ITEMS };
+export const Frame = ({ children }: { children: React.ReactNode }) => <ComposerProvider><Shell>{children}</Shell></ComposerProvider>;

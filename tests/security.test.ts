@@ -25,7 +25,9 @@ import * as person from "@/app/api/org/people/[id]/route";
 import * as personReset from "@/app/api/org/people/[id]/reset/route";
 import * as monitorsRoute from "@/app/api/monitors/route";
 import * as orgRoute from "@/app/api/org/route";
-import * as feed from "@/app/api/feed/route";
+import * as map from "@/app/api/overview/route";
+import * as approvals from "@/app/api/approvals/route";
+import * as task from "@/app/api/tasks/[id]/route";
 import * as pwd from "@/app/api/me/password/route";
 import * as cron from "@/app/api/cron/route";
 
@@ -51,7 +53,7 @@ describe("изоляция компаний", () => {
   it("чужие клиенты, сотрудники и сделки недоступны через API", async () => {
     as(a);
     const c = (await call(contactsRoute.POST, { body: { name: "Секретный клиент" } })).data;
-    const s = (await call(staffRoute.POST, { body: { template: "sales", name: "Вера", avatar: "Business_Female_01" } })).data;
+    const s = (await call(staffRoute.POST, { body: { template: "sales", name: "Вера" } })).data;
     as(b);
     expect((await call(contactsRoute.GET)).data).toEqual([]);
     expect((await call(contactOne.PATCH, { method: "PATCH", body: { name: "Взлом" }, params: { id: c.id } })).status).toBe(404);
@@ -101,7 +103,7 @@ describe("изоляция компаний", () => {
 describe("вход и сессии", () => {
   it("без входа закрыто всё", async () => {
     jar.clear();
-    for (const h of [staffRoute.GET, contactsRoute.GET, feed.GET, audit.GET, connRoute.GET]) expect((await call(h)).status).toBe(401);
+    for (const h of [staffRoute.GET, contactsRoute.GET, map.GET, approvals.GET, tasksRoute.GET, audit.GET, connRoute.GET]) expect((await call(h)).status).toBe(401);
   });
   it("неверный пароль и неизвестный email отвечают одинаково", async () => {
     jar.clear();
@@ -154,11 +156,12 @@ describe("защита запросов", () => {
   });
   it("лишние и кривые данные отклоняются", async () => {
     as(a);
-    const s = (await call(staffRoute.POST, { body: { template: "copy", name: "М", avatar: "Male_Adult_12" } })).data;
+    const s = (await call(staffRoute.POST, { body: { template: "copy", name: "М" } })).data;
     expect((await call(staffOne.PATCH, { method: "PATCH", body: { orgId: b.auth.orgId }, params: { id: s.id } })).status).toBe(400);
     expect((await call(staffOne.PATCH, { method: "PATCH", body: { tools: ["rm_rf"] }, params: { id: s.id } })).status).toBe(400);
     expect((await call(staffOne.GET, { params: { id: "1 or 1=1" } })).status).toBe(404);
-    expect((await call(tasksRoute.GET, { path: "/api/tasks?staff=junk" })).status).toBe(404);
+    expect((await call(task.GET, { params: { id: "junk" } })).status).toBe(404);
+    expect((await call(approvals.GET, { path: "/api/approvals?staff=junk" })).status).toBe(404);
     expect((await call(contactsRoute.POST, { body: { name: "x".repeat(300_000) } })).status).toBe(413);
     expect((await call(contactsRoute.POST, { body: { name: "x" }, headers: { "content-type": "text/plain" } })).status).toBe(415);
   });
@@ -179,7 +182,7 @@ describe("роли и люди", () => {
   it("сотрудник не видит инструкции, ключи, журнал и чужие email и не меняет настройки", async () => {
     const m = await join(a, "member1@example.com");
     as(a);
-    const s = (await call(staffRoute.POST, { body: { template: "support", name: "Т", avatar: "Male_Adult_02" } })).data;
+    const s = (await call(staffRoute.POST, { body: { template: "support", name: "Т" } })).data;
     as(m);
     expect((await call(staffOne.GET, { params: { id: s.id } })).data.settings).toBeNull();
     expect((await call(staffOne.PATCH, { method: "PATCH", body: { autonomy: "auto" }, params: { id: s.id } })).status).toBe(403);
@@ -253,7 +256,7 @@ describe("роли и люди", () => {
   it("удаление компании требует пароль и стирает всё", async () => {
     const c = await company("Гамма");
     await call(contactsRoute.POST, { body: { name: "Клиент" } });
-    await call(staffRoute.POST, { body: { template: "sales", name: "В", avatar: "Business_Female_01" } });
+    await call(staffRoute.POST, { body: { template: "sales", name: "В" } });
     expect((await call(orgRoute.DELETE, { method: "DELETE", body: { password: "не тот" } })).status).toBe(400);
     expect((await call(orgRoute.DELETE, { method: "DELETE", body: { password: PASSWORD } })).status).toBe(200);
     expect(await currentAuth()).toBeNull();
@@ -265,7 +268,7 @@ describe("секреты", () => {
   it("ключ API не возвращается и лежит в базе зашифрованным", async () => {
     as(a);
     const key = "sk-test-1234567890abcdef";
-    expect((await call(connRoute.POST, { body: { provider: "anthropic", label: "Claude", key, model: "claude-opus-5-5" } })).status).toBe(200);
+    expect((await call(connRoute.POST, { body: { provider: "anthropic", label: "Claude", key, model: "claude-opus-5-6" } })).status).toBe(200);
     const list = await call(connRoute.GET);
     expect(JSON.stringify(list.data)).not.toContain(key);
     expect(list.data[0].keyHint).toBe("••••cdef");
@@ -295,7 +298,7 @@ describe("SSRF", () => {
   });
   it("мониторинг не примет внутренний адрес", async () => {
     as(a);
-    const s = (await call(staffRoute.POST, { body: { template: "monitor", name: "Г", avatar: "Male_Adult_08" } })).data;
+    const s = (await call(staffRoute.POST, { body: { template: "monitor", name: "Г" } })).data;
     expect((await call(monitorsRoute.POST, { body: { staffId: s.id, name: "x", url: "http://169.254.169.254/latest", everyMin: 5 } })).status).toBe(400);
   });
   it("разбор HTML линейный и вырезает скрипты", () => {

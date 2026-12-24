@@ -1,20 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Commissioner, Sofia_Sans_Extra_Condensed } from "next/font/google";
+import { siteUrl } from "@/server/site-url";
 import { I18nProvider } from "@/shared/i18n";
 import "./globals.css";
 
-const sans = Geist({ subsets: ["latin", "cyrillic"], variable: "--ff-sans" });
-const mono = Geist_Mono({ subsets: ["latin", "cyrillic"], variable: "--ff-mono" });
+const text = Commissioner({ subsets: ["latin", "latin-ext", "cyrillic"], variable: "--ff-text" });
+const head = Sofia_Sans_Extra_Condensed({ subsets: ["latin", "latin-ext", "cyrillic"], variable: "--ff-head" });
 
 export const metadata: Metadata = {
-  title: { default: "Штат — офис для ИИ-сотрудников и команды", template: "%s · Штат" },
-  description: "ИИ-сотрудники со своими моделями, руководитель ИИ, который раздаёт им работу, и этаж для разработчиков. Каждое важное действие — с вашего одобрения.",
+  metadataBase: new URL(siteUrl()),
+  applicationName: "Shtat",
+  openGraph: { type: "website", siteName: "Shtat", locale: "en_US" },
+  twitter: { card: "summary_large_image" },
+  title: { default: "Shtat: the office where AI works", template: "%s · Shtat" },
+  description: "Hire AI employees, give them tasks and watch the work happen. They check anything important with you.",
 };
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = { themeColor: "#17100d" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${text.variable} ${head.variable}`}>
       <body>
         <I18nProvider>{children}</I18nProvider>
       </body>

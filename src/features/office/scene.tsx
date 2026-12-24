@@ -2,256 +2,174 @@
 
 import { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { CameraControls, Environment, PerformanceMonitor, useTexture } from "@react-three/drei";
+import { CameraControls, Environment, PerformanceMonitor } from "@react-three/drei";
+import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
-import { DEPARTMENTS } from "@/shared/catalog";
-import type { StaffCard } from "@/server/modules/staff";
-import { STATUS } from "../staff/status";
-import { loadBaked } from "./baked";
-import { Building, PAGE_BG } from "./building";
-import type { Floor } from "@/shared/catalog";
-import { rot } from "./layout";
-import { PLANS } from "./plans";
-import { Person, placeOf } from "./people";
-import { Screens } from "./screens";
+import type { Overview, Person } from "../app/data";
+import { lookOf } from "./crew";
+import { BG, Flow, Hall } from "./hall";
+import { baked, POWER } from "./light";
+import { Actor, placesOf } from "./people";
+import { AT, local, RISE, SEATS, WALL_SCREEN } from "./plan";
+import { deskOf, GLOW, plate, Screens, TableTop, tintOf, type Desk } from "./screens";
 
-export type View = { mode: "all" } | { mode: "room" | "eyes"; seat: number };
-const seatsOf = (f: Floor) => PLANS[f].seats;
-
-interface Props {
-  staff: StaffCard[];
+/** hall — весь зал, desk — сотрудник за столом, screen — его экран крупно. */
+export type View = { mode: "hall" } | { mode: "desk" | "screen"; seat: number };
+export interface SceneProps {
+  people: Person[];
+  data: Pick<Overview, "tasks" | "approvals" | "readyToday">;
   company: string;
   view: View;
-  /** Планировка этажа: геометрия, свет, мебель. */
-  floor: Floor;
-  /** Номер этажа в здании: по нему выбираются сотрудники. По умолчанию совпадает с планировкой. */
-  level?: number;
   onPick?: (seat: number) => void;
-  labels?: boolean;
-  onReady?: () => void;
+  /** Сцена собрана и нарисована. */
+  onReady?: (ready: true) => void;
+  /** Подпись под местом: рисует страница, сцена только ставит её на место. */
+  label?: (desk: Desk, seat: number) => React.ReactNode;
+  /** Ширина панели справа в пикселях: на широком экране кадр сдвигается влево. */
+  panel?: number;
+  /** Доля пути камеры для лендинга: 0 — издалека, 1 — у экрана. */
+  path?: React.RefObject<number>;
 }
 
-const bakedOnce: Partial<Record<Floor, ReturnType<typeof loadBaked>>> = {};
-const baked = (f: Floor) =>
-  (bakedOnce[f] ??= loadBaked(f).catch((e) => {
-    delete bakedOnce[f];
-    throw e;
-  }));
+const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function OfficeScene({ staff, company, view, floor, level = floor, onPick, labels = true, onReady }: Props) {
-  // дополнительные этажи — копии планировки: внутри сцены этаж сотрудника заменяем планировкой
-  const here = useMemo(() => staff.filter((s) => (s.floor ?? 1) === level).map((s) => ({ ...s, floor })), [staff, level, floor]);
-  const [dpr, setDpr] = useState(1.5);
-  const layer = useRef<HTMLDivElement>(null);
+export default function OfficeScene(p: SceneProps) {
+  const [dpr, setDpr] = useState(1.5), [rich, setRich] = useState(true);
+  const desks = useMemo(() => SEATS.map((o) => deskOf(p.people[o.seat], p.data)), [p.people, p.data]);
+  const nodes = useRef<(HTMLDivElement | null)[]>([]);
   return (
-    <div className="absolute inset-0 overflow-hidden" style={{ background: PAGE_BG }}>
-      <Canvas
-        dpr={dpr}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
-        camera={{ fov: 28, near: 0.05, far: 400, position: [0, 36, 34] }}
-        onCreated={({ gl, scene }) => {
-          gl.toneMapping = THREE.NeutralToneMapping;
-          gl.toneMappingExposure = 1;
-          scene.background = new THREE.Color(PAGE_BG);
-        }}
-      >
-        <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(Math.min(2, window.devicePixelRatio || 1))} flipflops={2} onFallback={() => setDpr(1)} />
+    <div className="absolute inset-0 overflow-hidden" style={{ background: BG }}>
+      <Canvas dpr={dpr} gl={{ antialias: false, powerPreference: "high-performance" }} camera={{ fov: 30, near: 0.1, far: 120, position: [0, 10, 26] }} onCreated={({ gl, scene }) => { scene.background = new THREE.Color(BG); gl.toneMappingExposure = 2; }}>
+        <PerformanceMonitor onDecline={() => { if (dpr > 1) setDpr(1); else setRich(false); }} onIncline={() => setDpr(Math.min(2, window.devicePixelRatio || 1))} flipflops={2} onFallback={() => { setDpr(1); setRich(false); }} />
         <Suspense fallback={null}>
-          <World key={floor} staff={here} floor={floor} company={company} view={view} onPick={onPick} layer={labels ? layer : null} onReady={onReady} />
+          <World {...p} desks={desks} nodes={nodes} />
+          <EffectComposer multisampling={rich ? 4 : 0}>
+            {rich ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={0.95} luminanceSmoothing={0.25} radius={0.72} /> : <></>}
+            <Vignette offset={0.32} darkness={0.5} />
+            <ToneMapping mode={ToneMappingMode.AGX} />
+          </EffectComposer>
         </Suspense>
       </Canvas>
-      {labels && <div ref={layer} className="pointer-events-none absolute inset-0" />}
+      {p.label && (
+        <div className="pointer-events-none absolute inset-0">
+          {desks.map((d, i) => <div key={i} ref={(el) => { nodes.current[i] = el; }} className="absolute left-0 top-0 will-change-transform" style={{ visibility: "hidden" }}>{p.label!(d, i)}</div>)}
+        </div>
+      )}
     </div>
   );
 }
 
-function World({ staff, company, view, floor, onPick, layer, onReady }: Omit<Props, "labels"> & { layer: React.RefObject<HTMLDivElement | null> | null }) {
-  const light = use(useMemo(() => baked(floor), [floor]));
-  useEffect(() => {
-    onReady?.();
-  }, [onReady]);
+function World({ desks, data, company, view, onPick, onReady, label, panel = 0, path, nodes }: SceneProps & { desks: Desk[]; nodes: React.RefObject<(HTMLDivElement | null)[]> }) {
+  const light = use(baked()), still = useMemo(() => calm(), []);
+  const font = useMemo(() => getComputedStyle(document.body).fontFamily, []);
+  const places = useMemo(() => placesOf(desks), [desks]);
+  const flow = useMemo(() => desks.map((d) => ({ color: d.mode === "off" || d.mode === "empty" || d.mode === "idle" || d.mode === "setup" ? "#3b4350" : tintOf(d), speed: d.mode === "work" ? 0.42 : d.mode === "ask" ? -0.3 : 0 })), [desks]);
+  useEffect(() => { onReady?.(true); }, [onReady]);
+  useFrame((_, dt) => {
+    // свет места плавно разгорается и гаснет
+    desks.forEach((d, i) => {
+      const b = SEATS[i].bay, near = view.mode !== "hall" && view.seat === i ? Math.max(0.55, GLOW[d.mode]) : GLOW[d.mode];
+      POWER.value[b] += (near - POWER.value[b]) * (1 - Math.exp(-Math.min(dt, 0.1) * 2.6));
+    });
+  });
   return (
     <>
-      <Environment files="/office/tex/env.hdr" environmentIntensity={0.85} />
+      <Environment files="/office/tex/env.hdr" environmentIntensity={0.32} />
       {/* свет только для людей: стены и мебель освещены заранее */}
-      <directionalLight position={[-9, 18, 11]} intensity={1.45} color="#fff5ea" />
-      <Building baked={light} staff={staff} floor={floor} closeUp={view.mode === "room"} />
-      <Screens staff={staff} company={company} floor={floor} />
-      <City visible={view.mode !== "all"} />
-      <Suspense fallback={null}>
-        {staff.map((s) => (
-          <Suspense key={s.id} fallback={null}>
-            {!(view.mode === "eyes" && view.seat === s.seat) && <Person card={s} onPick={() => s.seat !== null && onPick?.(s.seat)} />}
-          </Suspense>
-        ))}
-      </Suspense>
-      <Pickers onPick={onPick} floor={floor} />
-      <Rig view={view} floor={floor} />
-      {layer && <Labels staff={staff} layer={layer} onPick={onPick} view={view} floor={floor} />}
+      <directionalLight position={[2, 9, 7]} intensity={1.7} color="#ffe2bf" />
+      <directionalLight position={[-6, 4, -4]} intensity={0.5} color="#a8c8ff" />
+      <Hall light={light} />
+      <Flow colors={flow} still={still} />
+      <Screens desks={desks} font={font} />
+      <TableTop desks={desks} company={company} ready={data.readyToday} font={font} />
+      {desks.map((d, i) => {
+        const look = lookOf(d.person?.avatar), place = places[i];
+        return look && place ? <Suspense key={d.person!.id} fallback={null}><Actor look={look} place={place} phase={i} hidden={view.mode === "screen" && view.seat === i} onPick={() => onPick?.(i)} /></Suspense> : null;
+      })}
+      {onPick && SEATS.map((o) => {
+        const [x, z] = local(o.a, 7.5, 0);
+        return <mesh key={o.seat} position={[x, RISE + 1.4, z]} rotation-y={o.r} visible={false} onClick={(e) => { if (e.delta > 4) return; e.stopPropagation(); onPick(o.seat); }}><boxGeometry args={[2.9, 2.8, 3]} /></mesh>;
+      })}
+      <Rig view={view} panel={panel} still={still} path={path} />
+      {label && <Labels nodes={nodes} view={view} />}
     </>
   );
 }
 
-/** Вид из окон: город появляется, только когда камера внутри. */
-function City({ visible }: { visible: boolean }) {
-  const t = useTexture("/office/tex/city.webp");
-  const tex = useMemo(() => {
-    const c = t.clone();
-    c.colorSpace = THREE.SRGBColorSpace;
-    return c;
-  }, [t]);
-  return (
-    <mesh visible={visible} rotation-y={2} position-y={1}>
-      <sphereGeometry args={[90, 48, 24]} />
-      <meshBasicMaterial map={tex} side={THREE.BackSide} toneMapped={false} depthWrite={false} />
-    </mesh>
-  );
-}
-
-/** Клик по полу кабинета выбирает кабинет, даже пустой. */
-function Pickers({ onPick, floor }: { onPick?: (seat: number) => void; floor: Floor }) {
-  if (!onPick) return null;
-  return seatsOf(floor).map((o) => (
-    <mesh
-      key={o.seat}
-      position={[o.x, 0.02, o.z]}
-      rotation={[-Math.PI / 2, 0, 0]}
-      visible={false}
-      onClick={(e) => {
-        if (e.delta > 4) return;
-        e.stopPropagation();
-        onPick(o.seat);
-      }}
-    >
-      <planeGeometry args={o.side === "left" || o.side === "right" ? [o.d, o.w] : [o.w, o.d]} />
-    </mesh>
-  ));
-}
-
-function Rig({ view, floor }: { view: View; floor: Floor }) {
-  const ref = useRef<CameraControls>(null);
-  const size = useThree((s) => s.size);
-  const aspect = size.width / Math.max(1, size.height);
-  const first = useRef(true);
-  const mode = view.mode, seat = view.mode === "all" ? -1 : view.seat;
+const V = new THREE.Vector3();
+function Rig({ view, panel, still, path }: { view: View; panel: number; still: boolean; path?: React.RefObject<number> }) {
+  const ref = useRef<CameraControls>(null), first = useRef(true), touched = useRef(-10);
+  const size = useThree((s) => s.size), aspect = size.width / Math.max(1, size.height), inset = size.width > 860 ? panel / size.width : 0;
+  const mode = view.mode, seat = view.mode === "hall" ? -1 : view.seat;
   useEffect(() => {
     const c = ref.current;
-    if (!c) return;
-    const smooth = !first.current;
+    if (!c || path) return;
+    const smooth = !first.current && !still;
+    const cam = c.camera as THREE.PerspectiveCamera, tall = aspect < 0.85;
+    // панель справа закрывает часть кадра: центр сцены сдвигаем в свободную часть
+    if (inset) cam.setViewOffset(size.width, size.height, (size.width * inset) / 2, 0, size.width, size.height);
+    else cam.clearViewOffset();
+    const free = aspect * (1 - inset);
+    c.smoothTime = 0.7;
+    c.draggingSmoothTime = 0.12;
+    if (mode === "hall") {
+      // чем уже кадр, тем выше камера: зал занимает высоту, а не полоску посередине
+      const k = tall ? 1.05 : Math.max(1, 1.62 / free), up = tall ? 1 : 1 + Math.min(0.45, Math.max(0, k - 1) * 1.1);
+      c.minDistance = 9; c.maxDistance = 34 * k;
+      c.minPolarAngle = 0.75; c.maxPolarAngle = 1.42;
+      c.minAzimuthAngle = tall ? -1.5 : -0.75; c.maxAzimuthAngle = tall ? 1.5 : 0.75;
+      if (first.current && !still) void c.setLookAt(3, 15 * k, 29 * k, 0, 0.6, -1.5, false);
+      void c.setLookAt(0, 6.6 * k * up, 17.2 * k * (1.06 - up * 0.06), 0, tall ? 0.6 : 0.9, tall ? -3 : -1.6, smooth || (first.current && !still));
+      first.current = false;
+      return;
+    }
     first.current = false;
-    const cam = c.camera as THREE.PerspectiveCamera;
-    const fov = (f: number) => {
-      cam.fov = f;
-      cam.updateProjectionMatrix();
-    };
-    c.smoothTime = 0.55;
-    if (mode === "all") {
-      fov(28);
-      // весь офис помещается по ширине и высоте при любом экране
-      // на вертикальном экране смотрим сбоку: длинная сторона этажа ложится по высоте
-      const portrait = aspect < 0.8;
-      const k = portrait ? Math.max(1, 1.12 / aspect) : Math.max(1, 1.8 / aspect);
-      c.minDistance = 8;
-      c.maxDistance = 60 * k;
-      c.minPolarAngle = 0.15;
-      c.maxPolarAngle = 1.2;
-      if (portrait) void c.setLookAt(30 * k + 1, 41 * k, 0, 0.6, 0, 0, smooth);
-      else void c.setLookAt(0, 41 * k, 30 * k + 1, 0, 0, 0.6, smooth);
-      return;
-    }
-    const o = seatsOf(floor)[seat];
+    const o = SEATS[seat];
     if (!o) return;
-    if (mode === "room") {
-      fov(36);
-      c.minDistance = 1.5;
-      c.maxDistance = 30;
-      c.minPolarAngle = 0.15;
-      c.maxPolarAngle = 1.45;
-      const s = Math.sin(o.chair.r), k = Math.cos(o.chair.r);
-      // камера перед сотрудником, чуть сбоку и сверху
-      // на узком экране нижнюю половину закрывает карточка: камера выше, человек в верхней части кадра
-      const narrow = aspect < 1;
-      if (floor === 2) {
-        // на втором этаже столы стоят парами, спереди человека закрывают мониторы соседа:
-        // смотрим из-за плеча, видно и разработчика, и его экран
-        const back = narrow ? 2.2 : 1.6, side = -0.95;
-        void c.setLookAt(o.chair.x - s * back + k * side, narrow ? 2.9 : 2.6, o.chair.z - k * back - s * side, o.chair.x + s * 0.55, 0.95, o.chair.z + k * 0.55, smooth);
-        return;
-      }
-      const d = narrow ? 3.4 : 3.0, side = narrow ? 0.6 : 0.9, h = narrow ? 3.3 : 2.9;
-      const px = o.chair.x + s * d + k * side, pz = o.chair.z + k * d - s * side;
-      void c.setLookAt(px, h, pz, o.chair.x + s * 0.35, narrow ? 0.2 : 0.85, o.chair.z + k * 0.35, smooth);
-      return;
+    c.minAzimuthAngle = -Infinity; c.maxAzimuthAngle = Infinity;
+    c.minPolarAngle = 0.9; c.maxPolarAngle = 1.6;
+    c.minDistance = 1.2; c.maxDistance = 9;
+    const wide = Math.max(1, 1.25 / free);
+    if (mode === "desk") {
+      const [x, z] = local(o.a, AT.desk - 3.5 * wide, 1.15), [tx, tz] = local(o.a, 8.1, 0);
+      void c.setLookAt(x, RISE + 1.75, z, tx, RISE + 1.28, tz, smooth);
+    } else {
+      const [x, z] = local(o.a, AT.wall - 3.3 * wide, 0), [tx, tz] = local(o.a, AT.wall, 0);
+      void c.setLookAt(x, WALL_SCREEN.y + 0.12, z, tx, WALL_SCREEN.y, tz, smooth);
     }
-    void c.setFocalOffset(0, 0, 0, false);
-    fov(62);
-    c.minDistance = 0.01;
-    c.maxDistance = 0.01;
-    c.minPolarAngle = 0.5;
-    c.maxPolarAngle = 2.4;
-    const [dx, dz] = rot(0, -0.02, o.chair.r), [lx, lz] = rot(0, -0.01, o.chair.r);
-    void c.setLookAt(o.chair.x + dx, 1.24, o.chair.z + dz, o.chair.x + lx, 1.236, o.chair.z + lz, smooth);
-  }, [mode, seat, aspect, floor]);
-  return <CameraControls ref={ref} makeDefault truckSpeed={1.2} dollySpeed={0.5} draggingSmoothTime={0.1} />;
+  }, [mode, seat, aspect, inset, still, path, size.width, size.height]);
+  useFrame(({ clock, camera }) => {
+    const c = ref.current;
+    if (!c) return;
+    if (path) return void ride(camera as THREE.PerspectiveCamera, path.current, aspect, clock.elapsedTime, still);
+    // пока человек не трогает камеру, она едва заметно плывёт
+    if (mode === "hall" && !still && performance.now() / 1000 - touched.current > 5) void c.rotateAzimuthTo(Math.sin(clock.elapsedTime * 0.09) * 0.16, true);
+  });
+  return <CameraControls ref={ref} makeDefault enabled={!path} dollySpeed={0.4} truckSpeed={0} onStart={() => { touched.current = Infinity; }} onEnd={() => { touched.current = performance.now() / 1000; }} />;
 }
 
-/** Подписи: обычные элементы страницы, положение обновляется без React. */
-function Labels({ staff, layer, onPick, view, floor }: { staff: StaffCard[]; layer: React.RefObject<HTMLDivElement | null>; onPick?: (seat: number) => void; view: View; floor: Floor }) {
-  const { camera, size } = useThree();
-  const items = useRef<{ el: HTMLButtonElement; p: THREE.Vector3; w: number }[]>([]);
-  const seat = view.mode === "all" ? null : view.seat, eyes = view.mode === "eyes";
-  useEffect(() => {
-    const root = layer.current;
-    if (!root) return;
-    items.current = staff.flatMap((s) => {
-      const place = placeOf(s);
-      const o = s.seat === null ? undefined : seatsOf(floor)[s.seat];
-      if (!o || (eyes && s.seat === seat)) return [];
-      const el = document.createElement("button");
-      el.className = "office-label";
-      el.type = "button";
-      const dot = document.createElement("i");
-      dot.style.background = STATUS[s.status].color;
-      const name = document.createElement("span");
-      name.textContent = s.name;
-      el.title = `${s.title}. ${STATUS[s.status].label}`;
-      el.style.setProperty("--dept", DEPARTMENTS[s.department]?.color ?? "#888");
-      el.append(dot, name);
-      el.onclick = () => onPick?.(s.seat!);
-      root.append(el);
-      const standing = s.status === "break";
-      return [{ el, w: 0, p: place ? new THREE.Vector3(place.x, standing ? 1.95 : 1.52, place.z) : new THREE.Vector3(o.chair.x, 1.2, o.chair.z) }];
+/** Путь камеры на лендинге: издалека, над столом, к рабочему месту, к экрану. */
+const eye = new THREE.CatmullRomCurve3([[0, 7.6, 25], [2.6, 6.2, 12.5], [0.8, 4.4, 0.4], [0, 2.3, -4.2]].map((p) => new THREE.Vector3(...p)), false, "centripetal");
+const aim = new THREE.CatmullRomCurve3([[0, 2.7, -1], [0, 1.2, -3], [0, 1.5, -8], [0, WALL_SCREEN.y - 0.5, -AT.wall]].map((p) => new THREE.Vector3(...p)), false, "centripetal");
+function ride(cam: THREE.PerspectiveCamera, k: number, aspect: number, time: number, still: boolean) {
+  const t = Math.min(1, Math.max(0, k)), wide = Math.max(1, 1.5 / aspect);
+  eye.getPoint(t, cam.position);
+  cam.position.z = -AT.wall + (cam.position.z + AT.wall) * (1 + (wide - 1) * 0.55);
+  if (!still) cam.position.x += Math.sin(time * 0.12) * 1.4 * (1 - t);
+  cam.lookAt(aim.getPoint(t, V));
+}
+
+function Labels({ nodes, view }: { nodes: React.RefObject<(HTMLDivElement | null)[]>; view: View }) {
+  const spots = useMemo(() => SEATS.map((o) => new THREE.Vector3(...plate(o.seat))), []);
+  useFrame(({ camera, size }) => {
+    nodes.current.forEach((el, i) => {
+      if (!el) return;
+      V.copy(spots[i]).project(camera);
+      const on = view.mode === "hall" && V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05;
+      el.style.visibility = on ? "visible" : "hidden";
+      if (on) el.style.transform = `translate(${((V.x + 1) / 2) * size.width}px, ${((1 - V.y) / 2) * size.height}px) translate(-50%, -50%)`;
     });
-    return () => {
-      items.current.forEach((i) => i.el.remove());
-      items.current = [];
-    };
-  }, [staff, layer, onPick, eyes, seat, floor]);
-  const v = useMemo(() => new THREE.Vector3(), []);
-  useFrame(() => {
-    // экранные позиции; соседние подписи не накладываются: нижняя остаётся, верхняя поднимается над ней
-    const shown: { el: HTMLButtonElement; x: number; y: number; w: number }[] = [];
-    for (const it of items.current) {
-      v.copy(it.p).project(camera);
-      const on = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
-      it.el.style.display = on ? "" : "none";
-      if (!on) continue;
-      if (!it.w) it.w = it.el.offsetWidth || 80;
-      shown.push({ el: it.el, x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height, w: it.w });
-    }
-    shown.sort((a, b) => b.y - a.y);
-    const placed: { x: number; y: number; w: number }[] = [];
-    const H = 24;
-    for (const l of shown) {
-      let y = l.y;
-      for (let k = 0; k < 6; k++) {
-        const hit = placed.find((q) => Math.abs(q.x - l.x) < (q.w + l.w) / 2 + 4 && Math.abs(q.y - y) < H);
-        if (!hit) break;
-        y = hit.y - H;
-      }
-      placed.push({ x: l.x, y, w: l.w });
-      l.el.style.transform = `translate(-50%, -100%) translate(${l.x}px, ${y}px)`;
-    }
   });
   return null;
 }
