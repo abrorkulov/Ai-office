@@ -13,13 +13,15 @@ export const metadata: Metadata = {
   openGraph: { type: "website", siteName: "Shtat", locale: "en_US" },
   twitter: { card: "summary_large_image" },
   title: { default: "Shtat: the office where AI works", template: "%s · Shtat" },
+  // автоперевод браузера переставляет узлы страницы, и React падает на первом же обновлении; языки у нас свои
+  other: { google: "notranslate" },
   description: "Hire AI employees, give them tasks and watch the work happen. They check anything important with you.",
 };
 export const viewport: Viewport = { themeColor: "#17100d" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${text.variable} ${head.variable}`}>
+    <html lang="en" translate="no" className={`notranslate ${text.variable} ${head.variable}`}>
       <body>
         <I18nProvider>{children}</I18nProvider>
       </body>

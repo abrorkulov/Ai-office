@@ -1,0 +1,33 @@
+# Живой сайт. Двигает расписания, проверки сайтов и письма (на бесплатном Vercel свой cron только раз в сутки)
+# и следит, что сайт и база отвечают: при сбое GitHub пришлёт письмо владельцу репозитория.
+# Включается сам, когда в настройках репозитория есть переменная APP_URL и секрет CRON_SECRET (docs/RUNBOOK.md).
+name: Live
+
+on:
+  schedule:
+    # Чаще нельзя, пока база на бесплатном Neon: она засыпает через пять минут покоя, а без сна
+    # месячные 100 часов кончатся за две-три недели, и сайт встанет. На платном плане можно */5.
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    if: vars.APP_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Сайт и база отвечают
+        run: curl -fsS --retry 4 --retry-delay 10 --retry-all-errors --max-time 30 "$APP_URL/api/health"
+      - name: Фоновые задачи
+        if: env.CRON_SECRET != ''
+        # секрет идёт через stdin: в списке процессов и в журнале его нет
+        run: printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" | curl -fsS --max-time 290 -K - "$APP_URL/api/cron"

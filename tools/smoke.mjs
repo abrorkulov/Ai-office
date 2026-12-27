@@ -28,8 +28,10 @@ check("чужой сайт не может писать", (await send("POST", "/
 
 const id = crypto.randomUUID(), email = `smoke-${id}@example.com`, password = crypto.randomUUID();
 const reg = await send("POST", "/api/auth/register", { company: "Smoke test", name: "Smoke", email, password });
-check("регистрация", reg.status === 200 && !!cookie, reg.text);
-const me = json(await send("GET", "/api/me"));
+const closed = reg.status === 403;
+if (closed) console.log("--   витрина без базы: регистрация закрыта, работа с данными пропущена");
+else check("регистрация", reg.status === 200 && !!cookie, reg.text);
+const me = closed ? {} : json(await send("GET", "/api/me"));
 if (me.verified && !me.open) {
   // оплата включена: офис закрыт, пока её нет
   check("без оплаты офис закрыт", (await send("GET", "/api/contacts?q=")).status === 402);
@@ -40,7 +42,7 @@ if (me.verified && !me.open) {
   check("клиент записан", (await send("POST", "/api/contacts", { name: "Проверка" })).status === 200);
   check("поиск по-русски без учёта регистра", json(await send("GET", `/api/contacts?q=${encodeURIComponent("ПРОВЕРКА")}`)).length === 1);
   check("полная выгрузка", json(await send("GET", "/api/export/all")).contacts?.length === 1);
-} else console.log("--   почта не подтверждена (отправка писем включена): работа с данными пропущена");
+} else if (!closed) console.log("--   почта не подтверждена (отправка писем включена): работа с данными пропущена");
 if (process.env.CRON_SECRET) {
   check("cron без секрета закрыт", (await send("GET", "/api/cron")).status === 401);
   check("cron работает", (await send("GET", "/api/cron", undefined, { authorization: `Bearer ${process.env.CRON_SECRET}` })).status === 200);

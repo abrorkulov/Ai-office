@@ -1,0 +1,34 @@
+# После каждого выпуска ждёт новую версию на настоящем сайте, проходит путь новой компании и убирает за собой.
+name: After deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: after-deploy
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: vars.APP_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Ждём новую версию
+        run: |
+          for i in $(seq 1 50); do
+            curl -s --max-time 20 "$APP_URL/api/health" | grep -q "\"ok\":true,\"version\":\"${GITHUB_SHA:0:7}\"" && exit 0
+            sleep 10
+          done
+          echo "Версия ${GITHUB_SHA:0:7} не появилась или база не отвечает"; exit 1
+      - run: node tools/smoke.mjs "$APP_URL"
