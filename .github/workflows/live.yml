@@ -30,4 +30,5 @@ jobs:
       - name: Фоновые задачи
         if: env.CRON_SECRET != ''
         # секрет идёт через stdin: в списке процессов и в журнале его нет
-        run: printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" | curl -fsS --max-time 290 -K - "$APP_URL/api/cron"
+        run: |
+          printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" | curl -fsS --max-time 290 -K - "$APP_URL/api/cron"
