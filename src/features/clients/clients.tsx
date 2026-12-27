@@ -8,10 +8,11 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { api } from "@/shared/api";
 import { day, money, span } from "@/shared/format";
+import { decodeText } from "@/shared/decode";
 import { useT } from "@/shared/i18n";
 import { useNow } from "@/ui/hooks";
 import { Button, buttonClass, Empty, Field, Input, Modal, PageHead, Ready, Seg, Textarea } from "@/ui/kit";
-import { useAct, useContacts, useMe, type Contact, type ContactFull } from "../app/data";
+import { useAct, useBoss, useContacts, type Contact, type ContactFull } from "../app/data";
 import { ClientCard } from "./client";
 import { Pulse } from "./pulse";
 
@@ -29,7 +30,7 @@ export function ClientsPage() {
 
 /** Список, где у каждого клиента своя кардиограмма общения за двенадцать недель. */
 function List({ onOpen }: { onOpen: (id: string) => void }) {
-  const t = useT(), now = useNow(60_000), boss = useMe().data?.role !== "member";
+  const t = useT(), now = useNow(60_000), boss = useBoss();
   const [text, setText] = useState(""), [add, setAdd] = useState(false), [view, setView] = useState<View>("all");
   const q = useContacts(useDeferredValue(text.trim())), file = useRef<HTMLInputElement>(null);
   const load = useAct((csv: string) => api.post<{ added: number; skipped: number }>("/contacts/import", { csv }), (r) => void toast.success(t("Добавлено: {n}. Пропущено повторов и пустых строк: {k}", { n: r.added, k: r.skipped })));
@@ -37,7 +38,7 @@ function List({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <PageHead title="Клиенты">
-        {boss && <><input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (f.size > 2_000_000) return void toast.error(t("Файл больше 2 МБ")); void f.text().then((x) => load.mutate(x)); }} /><Button look="paper" busy={load.isPending} onClick={() => file.current?.click()}><Upload size={18} />{t("Загрузить CSV")}</Button><a href="/api/export?what=contacts" className={buttonClass("paper")}><Download size={18} />{t("Скачать")}</a></>}
+        {boss && <><input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (f.size > 2_000_000) return void toast.error(t("Файл больше 2 МБ")); void f.arrayBuffer().then((x) => load.mutate(decodeText(x)), () => toast.error(t("Файл не прочитался"))); }} /><Button look="paper" busy={load.isPending} onClick={() => file.current?.click()}><Upload size={18} />{t("Загрузить CSV")}</Button><a href="/api/export?what=contacts" className={buttonClass("paper")}><Download size={18} />{t("Скачать")}</a></>}
         <Button onClick={() => setAdd(true)}><Plus size={19} />{t("Новый клиент")}</Button>
       </PageHead>
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -54,7 +55,7 @@ function List({ onOpen }: { onOpen: (id: string) => void }) {
                 {rows.map(({ c, call }, i) => { const quiet = c.lastAt ? now - +new Date(c.lastAt) : null; return (
                   <motion.li key={c.id} layout="position" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(i, 12) * 0.03, duration: 0.35 }} className="border-b border-line last:border-0">
                     <button type="button" onClick={() => onOpen(c.id)} className="grid w-full items-center gap-x-6 gap-y-2 py-3 text-left transition-[background-color,padding] duration-300 hover:bg-ink hover:px-4 hover:text-ground hover:[--color-ink-3:var(--color-ground)] hover:[--color-ink:var(--color-ground)] hover:[--color-sun:var(--color-ground)] lg:grid-cols-[minmax(0,1.3fr)_360px_200px_170px] lg:gap-x-8">
-                      <span className="min-w-0"><span className="block min-w-0"><b className="head block truncate py-0.5 text-[clamp(32px,2.9vw,46px)]">{c.company || c.name}</b><span className="block truncate text-sm text-ink-3">{c.company ? c.name : c.email || c.phone}</span></span></span>
+                      <span className="min-w-0"><span className="block min-w-0"><b className="head block truncate py-0.5 text-[clamp(24px,1.9vw,30px)]">{c.company || c.name}</b><span className="block truncate text-sm text-ink-3">{c.company ? c.name : c.email || c.phone}</span></span></span>
                       <Pulse w={360} h={52} stroke={2} color={call ? "var(--color-sun)" : "var(--color-ink)"} beats={c.weeks.flatMap((n, k) => (n ? [{ at: (k + 0.5) / c.weeks.length, force: Math.min(1, 0.35 + n * 0.2) }] : []))} />
                       <span className="min-w-0 text-sm"><span className={clsx("block truncate text-[15px]", quiet !== null && quiet > QUIET && "text-sun")}>{quiet === null ? t("Ещё не общались") : t("{n} назад", { n: span(quiet) })}</span>{c.nextAt && <span className={clsx("flex items-center gap-1.5 truncate", call ? "font-semibold text-sun" : "text-ink-3")}><BellRing size={13} className="shrink-0" />{t(call ? "Связаться: {day}" : "Следующий: {day}", { day: day(c.nextAt) })}</span>}</span>
                       <span className="head tnum text-right text-[28px] max-lg:text-left">{c.sums.length ? c.sums.map((s) => money(s.sum, s.currency)).join(" + ") : <span className="font-normal text-ink-3 max-lg:hidden">—</span>}</span>

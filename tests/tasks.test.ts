@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { as, call, company, jar, PASSWORD } from "./helpers";
+import { as, call, company, jar, PASSWORD, plug } from "./helpers";
 import { and, eq, sql } from "drizzle-orm";
 import { closeDb, schema, systemDb, tenant } from "@/server/db/client";
 import { currentAuth } from "@/server/security/session";
@@ -12,7 +12,6 @@ import * as team from "@/app/api/staff/route";
 import * as staff from "@/app/api/staff/[id]/route";
 import * as rulesRoute from "@/app/api/staff/[id]/rules/route";
 import * as ruleOne from "@/app/api/staff/[id]/rules/[rule]/route";
-import * as conn from "@/app/api/connections/route";
 import * as tasks from "@/app/api/tasks/route";
 import * as task from "@/app/api/tasks/[id]/route";
 import * as act from "@/app/api/tasks/[id]/action/route";
@@ -43,7 +42,7 @@ const script = (...s: StepResult[]) => {
 };
 async function setup(template = "copy") {
   const c = await company();
-  await call(conn.POST, { body: { provider: "anthropic", label: "Claude", key: "sk-test-1234567890", model: "claude-opus-5-6" } });
+  await plug();
   const s = (await call(team.POST, { body: { template, name: "Марк" } })).data as { id: string; color: number };
   return { c, s: s.id, color: s.color, org: c.auth.orgId };
 }

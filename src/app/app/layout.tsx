@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Frame } from "@/features/app/frame";
-import { PayGate } from "@/features/billing/gate";
+import { Closed, PayGate } from "@/features/billing/gate";
 import { VerifyGate } from "@/features/auth/forms";
 import { Providers } from "@/features/app/providers";
 import { env } from "@/server/env";
@@ -18,6 +18,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
   if (env().showcase) return expiryOf(await rawToken()) ? <Office>{children}</Office> : redirect("/login");
   const auth = await currentAuth();
   if (!auth) redirect("/login");
+  if (auth.blocked) return <Providers><Closed /></Providers>;
   if (!auth.verified) return <VerifyGate email={auth.email} />;
   if (!auth.open) return <Providers><PayGate /></Providers>;
   return <Office>{children}</Office>;

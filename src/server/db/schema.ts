@@ -19,6 +19,10 @@ export const users = pgTable("users", {
   recoveryHashes: jsonb("recovery_hashes").$type<string[]>().notNull().default([]),
   /** Когда человек доказал, что почта его. Проверяется, только если отправка писем настроена. */
   emailVerifiedAt: ts("email_verified_at"),
+  /** Управляет всем сервисом. Первое право выдаёт только команда на сервере (npm run admin:grant), не форма и не переменная окружения. */
+  superadmin: boolean("superadmin").notNull().default(false),
+  /** Аккаунт закрыт сервисом: войти нельзя. */
+  blockedAt: ts("blocked_at"),
   createdAt: created(),
 });
 
@@ -33,8 +37,26 @@ export const organizations = pgTable("organizations", {
   joinDomain: text("join_domain"),
   /** Сколько этажей у компании: по девять мест для ИИ на каждом. При включённой оплате число ставит подписка. */
   floors: integer("floors").notNull().default(1),
+  /** Офис открыт без оплаты: решение сервиса. */
+  gift: boolean("gift").notNull().default(false),
+  /** Компания закрыта сервисом: данные целы, но офис не работает. */
+  blockedAt: ts("blocked_at"),
   createdAt: created(),
 });
+
+/** Что сделали управляющие сервисом. Записи только добавляются. */
+export const adminLog = pgTable(
+  "admin_log",
+  {
+    id: id(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull(),
+    action: text("action").notNull(),
+    subject: text("subject").notNull().default(""),
+    createdAt: created(),
+  },
+  (t) => [index("admin_log_at_idx").on(t.createdAt)],
+);
 
 /** Подписка компании в Polar. Источник правды — сам Polar, здесь последнее известное состояние. */
 export const subscriptions = pgTable("subscriptions", {
@@ -109,7 +131,7 @@ export const passwordResets = pgTable(
   {
     tokenHash: text("token_hash").primaryKey(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    /** Компания, владелец которой выдал ссылку. У запрошенной самим человеком может не быть. */
+    /** Компания, владелец которой выдал ссылку. Пусто у ссылки от сервиса, может быть пусто и у запрошенной самим человеком. */
     orgId: uuid("org_id").references(() => organizations.id, { onDelete: "cascade" }),
     /** Запрошен самим человеком по почте: владение адресом доказано, ограничение «одна компания» не нужно. */
     selfService: boolean("self_service").notNull().default(false),
@@ -148,7 +170,7 @@ export const connections = pgTable(
   {
     id: id(),
     orgId: org(),
-    provider: text("provider", { enum: ["anthropic", "openai", "compatible"] }).notNull(),
+    provider: text("provider", { enum: ["anthropic", "openai", "gemini", "compatible"] }).notNull(),
     label: text("label").notNull(),
     keyEnc: text("key_enc").notNull(),
     keyHint: text("key_hint").notNull(),
@@ -390,10 +412,10 @@ export const runs = pgTable(
     snapshot: jsonb("snapshot").$type<{ system: string; tools: string[] } | null>(),
     /** Диалог с моделью для продолжения после одобрения. Клиенту не отдаётся. */
     transcript: jsonb("transcript").$type<unknown[]>().notNull().default([]),
-    /** Готовые результаты инструментов, пока остальные вызовы этого шага ждут одобрения. */
     /** Провайдер временно недоступен: сколько раз подряд уже пробовали и когда пробовать снова. */
     retries: integer("retries").notNull().default(0),
     notBefore: ts("not_before"),
+    /** Готовые результаты инструментов, пока остальные вызовы этого шага ждут одобрения. */
     pending: jsonb("pending").$type<Record<string, { content: string; isError: boolean }>>().notNull().default({}),
     steps: integer("steps").notNull().default(0),
     attempts: integer("attempts").notNull().default(0),

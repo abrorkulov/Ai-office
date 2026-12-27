@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/
 import { toast } from "sonner";
 import { api, type Json } from "@/shared/api";
 import { useT } from "@/shared/i18n";
+import { openFresh } from "@/shared/navigate";
 import type * as S from "@/server/modules/staff";
 import type * as Tr from "@/server/modules/tasks";
 import type * as Tt from "@/server/modules/schedule";
@@ -26,7 +27,6 @@ export type Me = Omit<Auth, "sessionId"> & Out<typeof Id.myProfile> & { orgs: Ou
 export type Plan = Out<typeof Bi.planOf>;
 export type Overview = Out<typeof S.overview>;
 export type Person = Overview["staff"][number];
-export type OverviewTask = Overview["tasks"][number];
 export type Member = Out<typeof S.getStaff>;
 export type Chat = Out<typeof S.chatHistory>;
 export type TaskRow = Out<typeof Tr.listTasks>[number];
@@ -56,6 +56,11 @@ const get = <T,>(key: QueryKey, path: string, every?: number, enabled = true) =>
 const keep = <T,>(p: T | undefined) => p;
 
 export const useMe = () => useQuery(get<Me>(["me"], "/me", 60_000));
+/** Руководит ли человек. Пока ответ не пришёл — нет: иначе у сотрудника мелькнут чужие кнопки. */
+export const useBoss = () => {
+  const role = useMe().data?.role;
+  return !!role && role !== "member";
+};
 /** Главная опрашивается чаще, пока кто-то работает. */
 export const useOverview = () =>
   useQuery({ ...get<Overview>(["overview"], "/overview"), refetchInterval: (q) => (q.state.data?.tasks.some((t) => t.status === "running") ? 2500 : 6000) });
@@ -86,6 +91,9 @@ export const useBudget = () => useQuery(get<Budget>(["budget"], "/org/budget"));
 export const useLog = () => useQuery(get<LogRow[]>(["log"], "/org/audit", 15_000));
 export const useChannel = () => useQuery(get<Channel>(["channel"], "/channels"));
 export const useSessions = () => useQuery(get<Out<typeof A.mySessions>>(["sessions"], "/me/sessions"));
+
+/** Перейти в другую свою компанию. Страница открывается заново: чужих данных в памяти не остаётся. */
+export const useEnter = () => useAct((orgId: string) => api.post("/auth/switch", { orgId }), () => openFresh("/app"));
 
 /** Действие: ошибку показываем сразу, после успеха обновляем все списки. */
 export function useAct<V = void, R = unknown>(fn: (v: V) => Promise<R>, done?: string | ((r: R, v: V) => void)) {

@@ -13,13 +13,13 @@ import { useT } from "@/shared/i18n";
 import { useNow, useSize } from "@/ui/hooks";
 import { initials, Who } from "@/ui/person";
 import { Button, buttonClass, Empty, IconButton, Input, PageHead, Ready, Select, Textarea } from "@/ui/kit";
-import { useAct, useContact, useContacts, useMe, useThread, useThreads, type ThreadFull } from "../app/data";
+import { useAct, useBoss, useContact, useContacts, useThread, useThreads, type ThreadFull } from "../app/data";
 import { useComposer } from "../tasks/composer";
 import { Pulse } from "./pulse";
 
 /** Переписка: слева разговоры, в середине чат с черновиком ИИ, справа всё, что известно о клиенте. */
 export function MessagesPage() {
-  const t = useT(), q = useThreads(), boss = useMe().data?.role !== "member", router = useRouter(), id = useSearchParams().get("id"), [text, setText] = useState("");
+  const t = useT(), q = useThreads(), boss = useBoss(), router = useRouter(), id = useSearchParams().get("id"), [text, setText] = useState("");
   const show = (to: string | null) => router.replace(to ? `/app/messages?id=${to}` : "/app/messages", { scroll: false });
   return (
     <>
@@ -95,7 +95,7 @@ function Thread({ id, back }: { id: string; back: () => void }) {
 
 /** Место ответа. ИИ пишет черновик на глазах, человек правит и отправляет или пишет сам. */
 function Answer({ id, d }: { id: string; d: ThreadFull }) {
-  const t = useT(), boss = useMe().data?.role !== "member", [text, set] = useState(""), [hint, setHint] = useState<string | null>(null);
+  const t = useT(), boss = useBoss(), [text, set] = useState(""), [hint, setHint] = useState<string | null>(null);
   const send = useAct(() => api.post(`/threads/${id}`, { text: text.trim() }), () => set(""));
   const draft = useAct(() => api.post(`/threads/${id}/draft`, { hint: hint ?? "" }), () => setHint(null));
   const p = d.person, ask = d.draft.ask;

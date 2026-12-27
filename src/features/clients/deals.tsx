@@ -12,7 +12,7 @@ import { useT } from "@/shared/i18n";
 import { useNow, useSize } from "@/ui/hooks";
 import { Who } from "@/ui/person";
 import { Button, buttonClass, Confirm, Empty, Field, IconButton, Input, Modal, PageHead, Ready, Seg, Select } from "@/ui/kit";
-import { useAct, useContacts, useDeals, useMe, useOverview, type Deal } from "../app/data";
+import { useAct, useBoss, useContacts, useDeals, useOverview, type Deal } from "../app/data";
 import { useComposer } from "../tasks/composer";
 import { LINE, chances, forecast, reached, river, since, type Strand } from "./flow";
 
@@ -26,7 +26,7 @@ const EDGE: Record<number, string> = { 0: "lg:!pl-10", 4: "lg:!pr-10" };
 
 /** Сделки как река денег: сверху поток по этапам, под каждым этапом его карточки. */
 export function DealsPage() {
-  const t = useT(), q = useDeals(), boss = useMe().data?.role !== "member";
+  const t = useT(), q = useDeals(), boss = useBoss();
   const [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState(false);
   return (
     <>
@@ -59,7 +59,7 @@ function Flow({ list, onOpen }: { list: Deal[]; onOpen: (id: string) => void }) 
   return (
     <div className="space-y-4">
       <Ahead rows={rows} live={live} odds={odds} cur={money_} now={now} />
-      <section className="lg:-mx-10">
+      <section className="lg:-mx-9">
         <div className="flex flex-wrap items-center gap-3 border-t border-line py-2 lg:mx-10">
           <p className="mr-auto text-sm text-ink-3">{t("Каждая полоса — сделка, толщина — сумма. Наведите, чтобы увидеть её карточку")}</p>
           {names.length > 1 && <Seg label="Валюта" value={money_} onChange={setCur} items={names.map((id) => ({ id, label: id }))} />}
@@ -84,7 +84,7 @@ function Flow({ list, onOpen }: { list: Deal[]; onOpen: (id: string) => void }) 
             </div>
           </div>
         </div>
-        <section aria-label={t("Проиграна")} {...drop("lost")} className={clsx("mt-6 py-4 transition-colors lg:px-10", over === "lost" && "bg-stop-soft")}>
+        <section aria-label={t("Проиграна")} {...drop("lost")} className={clsx("mt-6 py-4 transition-colors lg:px-9", over === "lost" && "bg-stop-soft")}>
           <h2 className="flex items-baseline gap-2.5 text-[34px]"><i className="size-2.5 self-center rounded-full bg-stop" />{t("Проиграны за два месяца")}<span className="tnum text-sm font-medium text-ink-3">{lost.length ? money(sum(lost), money_) : t(drag ? "Перенести сюда" : "Нет")}</span></h2>
           {lost.length > 0 && <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2">{lost.map((d) => card(d, true))}</ul>}
         </section>
@@ -134,7 +134,7 @@ function Ahead({ rows, live, odds, cur, now }: { rows: Deal[]; live: Deal[]; odd
     <section className="grid gap-x-12 gap-y-6 border-t border-line-2 pb-5 pt-5 lg:grid-cols-2 xl:grid-cols-[auto_minmax(260px,0.8fr)_minmax(0,1fr)]">
       <div className="max-w-[500px]">
         <h2 className="text-[24px]">{t("Вероятно получим")}</h2>
-        <p className="sign mt-4 text-[clamp(76px,8.6vw,150px)]">{money(likely, cur)}</p>
+        <p className="sign mt-4 text-[clamp(52px,5vw,80px)]">{money(likely, cur)}</p>
         <p className="mt-4 text-sm text-ink-3">{t(odds.own ? "Вероятность считаем по вашим {n} закрытым сделкам: {p}." : "Закрытых сделок пока {n}, поэтому берём обычную вероятность по этапам: {p}. После пяти посчитаем по вашим.", { n: odds.closed, p: odds.by.slice(0, 4).map((x) => `${Math.round(x * 100)} %`).join(", ") })}</p>
       </div>
       <dl className="flex flex-col justify-between self-stretch">

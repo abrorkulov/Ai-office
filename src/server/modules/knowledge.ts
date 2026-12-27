@@ -68,6 +68,7 @@ export async function getDoc(a: Auth, id: string) {
 }
 
 export async function createDoc(a: Auth, i: z.infer<typeof docSchema>) {
+  if (a.role === "member" && i.pinned) throw new HttpError(403, "Закреплять документы может администратор");
   return tenant(a.orgId, async (tx) => {
     const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(docs);
     if (n.n >= 500) throw new HttpError(409, "Уже 500 документов. Удалите устаревшие");

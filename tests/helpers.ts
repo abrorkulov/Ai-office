@@ -48,3 +48,11 @@ export const as = (c: { cookie: string }) => {
   jar.clear();
   jar.set("session", c.cookie);
 };
+/** Подключает компании модель. Проверочный запрос к провайдеру отвечает «готов», дальше тест подменяет ответы сам. */
+export async function plug(key = "sk-test-1234567890") {
+  const [{ anthropicProvider }, { POST }] = await Promise.all([import("@/server/agent/providers"), import("@/app/api/connections/route")]);
+  const spy = vi.spyOn(anthropicProvider, "step").mockResolvedValueOnce({ append: {}, text: "ready", calls: [], stop: "end", tokensIn: 1, tokensOut: 1 });
+  const r = await call(POST, { body: { provider: "anthropic", label: "Claude", key, model: "claude-opus-5-6" } });
+  spy.mockRestore();
+  return r;
+}

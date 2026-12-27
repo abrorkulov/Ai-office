@@ -2,7 +2,6 @@ import "server-only";
 import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema, tenant } from "../db/client";
-import { notFound } from "../http/route";
 import type { Auth } from "../security/session";
 import { byUser, logEvent } from "./events";
 
@@ -51,14 +50,5 @@ export async function usage(a: Auth, days: number) {
       .from(runs).where(and(gte(runs.createdAt, from), ne(runs.model, ""))).groupBy(runs.model).orderBy(desc(cost));
     const [priced] = await tx.select({ n }).from(connections).where(sql`${connections.priceIn} is not null and ${connections.priceOut} is not null`);
     return { days, byStaff, byDay, byModel, priced: priced.n > 0 };
-  });
-}
-
-export const priceSchema = z.object({ priceIn: z.number().min(0).max(10_000).nullable(), priceOut: z.number().min(0).max(10_000).nullable() });
-export async function setPrices(a: Auth, id: string, p: z.infer<typeof priceSchema>) {
-  await tenant(a.orgId, async (tx) => {
-    const [c] = await tx.update(connections).set(p).where(eq(connections.id, id)).returning({ label: connections.label });
-    if (!c) throw notFound("Подключение не найдено");
-    await logEvent(tx, { ...byUser(a), type: "connection.prices", subject: c.label, audit: true });
   });
 }

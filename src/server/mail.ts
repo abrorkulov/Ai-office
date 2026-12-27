@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "./env";
+import { logError } from "./log";
 
 /**
  * Письма через Resend (https://resend.com). Без RESEND_API_KEY почта выключена:
@@ -33,10 +34,10 @@ export async function sendMail(to: string, subject: string, body: { text: string
       body: JSON.stringify({ from: env().MAIL_FROM, to: [to], subject: subject.replace(/[\r\n]+/g, " ").slice(0, 200), text: body.text, html: body.html }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) console.error("[mail]", res.status, (await res.text().catch(() => "")).slice(0, 200));
+    if (!res.ok) logError("mail", new Error(`Resend ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`));
     return res.ok;
   } catch (e) {
-    console.error("[mail]", e instanceof Error ? e.message : e);
+    logError("mail", e);
     return false;
   }
 }

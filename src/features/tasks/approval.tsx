@@ -10,7 +10,7 @@ import { useT } from "@/shared/i18n";
 import { X } from "lucide-react";
 import { Who } from "@/ui/person";
 import { Button, IconButton, Input, Select, Textarea } from "@/ui/kit";
-import { useAct, useMe } from "../app/data";
+import { useAct, useBoss } from "../app/data";
 
 export interface Ask { id: string; tool: string; input: Record<string, unknown>; summary: string; createdAt: string; staffId?: string; name?: string; color?: number | null; avatar?: string; taskId?: string | null; task?: string | null; number?: number | null }
 
@@ -28,8 +28,7 @@ const OPTIONS: Record<string, Record<string, string>> = { stage: Object.fromEntr
  */
 export function ApprovalPanel({ ask, onDone, onClose, bare }: { ask: Ask; onDone?: () => void; onClose?: () => void; /** Без рамки и портрета: внутри панели сотрудника. */ bare?: boolean }) {
   const t = useT();
-  const { data: me } = useMe();
-  const boss = me?.role !== "member";
+  const boss = useBoss();
   const [edit, setEdit] = useState<Record<string, unknown>>({});
   const [why, setWhy] = useState<string | null>(null);
   const decide = useAct((v: { approve: boolean; comment: string }) => api.post(`/approvals/${ask.id}`, { ...v, ...(v.approve && Object.keys(edit).length ? { input: edit } : {}) }), () => onDone?.());

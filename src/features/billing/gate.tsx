@@ -8,12 +8,28 @@ import { api } from "@/shared/api";
 import { LangSwitch, useI18n } from "@/shared/i18n";
 import { openFresh } from "@/shared/navigate";
 import type { Interval } from "@/shared/plan";
-import { Button, Ready } from "@/ui/kit";
+import { Button, buttonClass, Ready } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { Tower } from "@/ui/tower";
-import { useAct, useMe, usePlan, type Me, type Plan } from "../app/data";
+import { useAct, useEnter, useMe, usePlan, type Me, type Plan } from "../app/data";
 import { DeleteCompany } from "../settings/account";
 import { Every, Floors, Price } from "./floors";
+
+/** Компанию закрыл сервис: данные целы, но работать в ней нельзя. */
+export function Closed() {
+  const { t } = useI18n(), me = useMe().data, enter = useEnter(), others = me?.orgs.filter((o) => o.id !== me.orgId) ?? [];
+  return (
+    <main data-room="docs" className="wall flex min-h-dvh flex-col justify-center gap-6 bg-ground px-5 py-10 text-ink sm:px-10">
+      <h1 className="max-w-[14ch] text-[clamp(52px,8vw,110px)] !leading-[0.9]">{t("Компания закрыта")}</h1>
+      <p className="max-w-[520px] text-[19px]">{t("«{name}» закрыта поддержкой сервиса. Данные целы. Напишите в поддержку, чтобы узнать причину.", { name: me?.orgName ?? "" })}</p>
+      <div className="flex flex-wrap gap-2">
+        {others.map((o) => <Button key={o.id} busy={enter.isPending} onClick={() => enter.mutate(o.id)}>{t("Перейти в «{name}»", { name: o.name })}</Button>)}
+        {me?.superadmin && <Link href="/admin-shtat" className={buttonClass("paper")}>{t("Управление сервисом")}</Link>}
+        <Button look="paper" onClick={() => void api.post("/auth/logout").finally(() => openFresh("/"))}>{t("Выйти")}</Button>
+      </div>
+    </main>
+  );
+}
 
 /** Компания создана, но офис ещё не оплачен: владелец выбирает этажи, остальные ждут его. */
 export function PayGate() {
@@ -29,6 +45,7 @@ function Lobby({ me, d }: { me: Me; d: Plan }) {
   const { t } = useI18n(), paid = useSearchParams().get("paid"), [failed, fail] = useState(false), [del, setDel] = useState(false);
   const [n, set] = useState(Math.max(d.least, d.plan ? d.floors : 1)), [every, setEvery] = useState<Interval>(d.plan?.every ?? "month");
   const wait = !!paid && !failed, was = !!d.plan;
+  const enter = useEnter();
   const pay = useAct(() => api.post<{ url: string }>("/billing/checkout", { floors: n, every }), (r) => openFresh(r.url));
   useEffect(() => {
     // банк подтверждает платёж несколько секунд; остальные ждут, пока владелец оплатит
@@ -68,7 +85,7 @@ function Lobby({ me, d }: { me: Me; d: Plan }) {
           )}
         </main>
         <footer className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-6 pt-4 text-sm">
-          {me.orgs.filter((o) => o.id !== me.orgId).map((o) => <button key={o.id} type="button" className={link} onClick={() => void api.post("/auth/switch", { orgId: o.id }).then(() => openFresh("/app"))}>{t("Перейти в «{name}»", { name: o.name })}</button>)}
+          {me.orgs.filter((o) => o.id !== me.orgId).map((o) => <button key={o.id} type="button" className={link} onClick={() => enter.mutate(o.id)}>{t("Перейти в «{name}»", { name: o.name })}</button>)}
           {d.owner && was && <a href="/api/export/all" className={link}><Download size={16} />{t("Забрать данные")}</a>}
           {d.owner && !wait && <button type="button" className={link} onClick={() => setDel(true)}><Trash2 size={16} />{t("Удалить компанию")}</button>}
           <button type="button" className={link} onClick={() => void api.post("/auth/logout").finally(() => openFresh("/"))}><LogOut size={16} />{t("Выйти")}</button>

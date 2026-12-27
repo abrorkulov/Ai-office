@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, ApiError } from "@/shared/api";
 import type { Avatar } from "@/shared/catalog";
 import { LangSwitch, T, useT } from "@/shared/i18n";
@@ -19,7 +19,7 @@ const DOORS = {
 } as const;
 
 /** Вход и регистрация: слева форма, справа в офис распахивается дверь. */
-export function AuthShell({ title, text, children, foot, avatar, door }: { title: string; text?: ReactNode; children: ReactNode; foot?: ReactNode; avatar?: Avatar; door: keyof typeof DOORS }) {
+export function AuthShell({ title, text, children, foot, avatar, door }: { title: string; text?: ReactNode; children?: ReactNode; foot?: ReactNode; avatar?: Avatar; door: keyof typeof DOORS }) {
   const t = useT(), { room, leaf } = DOORS[door], name = t(title);
   return (
     <div data-room={room} className="wall relative isolate grid min-h-dvh overflow-hidden bg-ground text-ink lg:grid-cols-[minmax(480px,1fr)_minmax(0,1fr)]">
@@ -65,8 +65,10 @@ function Alert({ text }: { text: string }) {
 }
 
 export function LoginForm({ demo }: { demo: boolean }) {
+  // вход ради управления сервисом возвращает туда же; других адресов ссылка не принимает
+  const next = useSyncExternalStore(() => () => {}, () => (location.hash === "#admin" ? "/admin-shtat" : "/app"), () => "/app");
   const [v, set] = useState({ email: "", password: "", code: "", company: "" });
-  const f = useForm<typeof v>((x) => api.post("/auth/login", { email: x.email, password: x.password, ...(x.code && { code: x.code }), ...(x.company && { company: x.company }) }), "/app");
+  const f = useForm<typeof v>((x) => api.post("/auth/login", { email: x.email, password: x.password, ...(x.code && { code: x.code }), ...(x.company && { company: x.company }) }), next);
   // сервер просит второй фактор только после верного пароля
   const needCode = !!f.err("code") || !!v.code;
   // аккаунт есть, а компании нет: её удалили или человека из неё убрали
@@ -184,10 +186,13 @@ export function JoinForm() {
   );
 }
 
-export function ForgotForm() {
+export function ForgotForm({ mail }: { mail: boolean }) {
   const t = useT();
   const [email, setEmail] = useState(""), [sent, setSent] = useState(false);
   const f = useForm<string>(async (e) => { await api.post("/auth/forgot", { email: e }); setSent(true); }, null);
+  // писем нет: обещать письмо нельзя, говорим, кто может помочь
+  if (!mail)
+    return <AuthShell door="reset" avatar="assistant" title="Новый пароль" text="Попросите владельца компании: в настройках, в разделе «Люди», он выдаст вам ссылку для нового пароля. Если владелец вы, напишите тому, кто управляет сайтом." foot={<Link href="/login"><T>Вспомнили? Войти</T></Link>} />;
   if (sent)
     return <AuthShell door="reset" avatar="assistant" title="Проверьте почту" text={t("Если {email} зарегистрирован, на него придёт ссылка для нового пароля. Она действует час.", { email })} foot={<Link href="/login"><T>Вернуться ко входу</T></Link>}>{null}</AuthShell>;
   return (

@@ -60,7 +60,7 @@ export function Stream({ tools, rows, plan, staff, asked }: { /** Поиск и 
   const go = (k: number) => setShift((s) => s + k * (past + next) * 0.5);
 
   return (
-    <section className="flex flex-1 flex-col lg:-mr-10">
+    <section className="flex flex-1 flex-col lg:-mr-9">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-4 lg:pr-10">
         {tools}
         <div className="flex flex-wrap items-center gap-2 lg:ml-auto">

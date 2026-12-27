@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { assertSafeUrl, BlockedUrlError } from "../security/safe-fetch";
 import { schema, tenant } from "../db/client";
@@ -7,7 +7,7 @@ import { HttpError, notFound } from "../http/route";
 import type { Auth } from "../security/session";
 import { byUser, logEvent } from "./events";
 
-const { monitors, checks } = schema;
+const { monitors, checks, staff } = schema;
 
 // ───── Мониторинг ─────
 
@@ -40,6 +40,8 @@ export async function createMonitor(a: Auth, i: z.infer<typeof monitorSchema>) {
     throw new HttpError(400, e instanceof BlockedUrlError ? e.message : "Неверный адрес");
   }
   return tenant(a.orgId, async (tx) => {
+    const [s] = await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.id, i.staffId), eq(staff.kind, "ai"), isNull(staff.archivedAt)));
+    if (!s) throw new HttpError(400, "Выберите ИИ-сотрудника");
     const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(monitors);
     if (n >= 50) throw new HttpError(409, "Не больше 50 сайтов");
     const [r] = await tx.insert(monitors).values({ ...i, url, orgId: a.orgId }).returning({ id: monitors.id });

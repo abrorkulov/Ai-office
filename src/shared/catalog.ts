@@ -133,6 +133,7 @@ export const TEMPLATES: Template[] = [
 export const PROVIDERS = {
   anthropic: { label: "Claude (Anthropic)", models: ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"], hint: "Ключ с console.anthropic.com" },
   openai: { label: "OpenAI", models: [], hint: "Ключ с platform.openai.com. Название модели впишите сами" },
+  gemini: { label: "Gemini (Google)", models: ["gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"], hint: "Ключ с aistudio.google.com. У gemini-helium есть бесплатный лимит" },
   compatible: { label: "Совместимый с OpenAI API", models: [], hint: "Любой сервис с адресом вида https://…/v1" },
 } as const;
 export type Provider = keyof typeof PROVIDERS;

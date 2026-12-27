@@ -14,8 +14,8 @@ import { useT } from "@/shared/i18n";
 import { Who } from "@/ui/person";
 import { Button, Confirm, IconButton, Loading, Panel, Ready, Textarea, Toggle } from "@/ui/kit";
 import { Paper } from "@/ui/paper";
-import { useAct, useMe, useTask, type TaskFull } from "../app/data";
-import { TASK } from "../team/status";
+import { useAct, useBoss, useTask, type TaskFull } from "../app/data";
+import { plain, TASK } from "../team/status";
 import { ApprovalPanel } from "./approval";
 import { useComposer } from "./composer";
 import { PlanSteps } from "./plan";
@@ -68,7 +68,7 @@ function View({ task }: { task: TaskFull }) {
           {task.status === "review" && <Review task={task} act={act} />}
 
           {task.files.map((f) => <Result key={f.id} file={f} accepted={task.status === "done"} onUse={() => compose({ file: { id: f.id, title: f.title } })} />)}
-          {task.result && <Panel title={task.files.length ? "Комментарий исполнителя" : "Результат"}><Paper text={task.result} /></Panel>}
+          {task.result && <Panel title={task.files.length ? "Комментарий исполнителя" : "Результат"}><Paper text={plain(t, task.result)} /></Panel>}
           <Talk task={task} />
         </div>
 
@@ -99,7 +99,7 @@ function View({ task }: { task: TaskFull }) {
 }
 
 function Review({ task, act }: { task: TaskFull; act: ReturnType<typeof useAct<Act>> }) {
-  const t = useT(), boss = useMe().data?.role !== "member", human = task.kind === "human";
+  const t = useT(), boss = useBoss(), human = task.kind === "human";
   const [back, setBack] = useState<{ comment: string; remember: boolean } | null>(null);
   return (
     <section className="bg-go-soft p-6 sm:p-8">

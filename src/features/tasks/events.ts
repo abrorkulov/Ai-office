@@ -11,6 +11,7 @@ export const EVENT: Record<string, string> = {
   "connection.created": "подключает модель", "connection.deleted": "отключает модель", "connection.prices": "меняет цены модели", "channel.connected": "подключает канал", "channel.disconnected": "отключает канал", "budget.set": "меняет лимит расходов",
   "invite.created": "приглашает", "join.created": "создаёт ссылку для входа", "join.disabled": "отключает ссылку для входа", "member.joined": "приходит в компанию", "member.left": "уходит из компании", "org.transferred": "передаёт компанию", "export.all": "скачивает все данные компании", "member.removed": "убирает из компании", "member.role": "меняет роль", "member.reset": "сбрасывает пароль", "org.created": "создаёт компанию", "org.renamed": "переименовывает компанию",
   "2fa.enabled": "включает вход по коду", "2fa.disabled": "выключает вход по коду", export: "скачивает таблицу",
+  "service.blocked": "закрывает компанию", "service.unblocked": "снова открывает компанию", "service.gift": "открывает офис без оплаты", "service.ungift": "возвращает обычный тариф", "service.floors": "меняет число этажей",
   "plan.started": "открывает офис: тариф оплачен", "plan.ended": "закрывает офис: тариф закончился", "plan.floors": "меняет число этажей", "plan.cancelled": "отменяет тариф", "plan.resumed": "возобновляет тариф",
 };
 /** Действия через инструменты уже описаны в самом событии, поэтому глагол у них общий. */

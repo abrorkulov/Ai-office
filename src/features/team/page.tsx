@@ -9,14 +9,14 @@ import clsx from "clsx";
 import { useT } from "@/shared/i18n";
 import { Still, Who } from "@/ui/person";
 import { Button, Empty, PageHead, Panel, Ready, Seg } from "@/ui/kit";
-import { useLoad, useMe, useOverview, type Overview, type Person } from "../app/data";
+import { useBoss, useLoad, useOverview, type Overview, type Person } from "../app/data";
 import { HireDialog } from "./hire";
 import { Heat, TeamMap } from "./map";
 import { DOT, LIVE, jobOf } from "./status";
 
 export function TeamPage() {
   const t = useT(), q = useOverview();
-  const boss = useMe().data?.role !== "member";
+  const boss = useBoss();
   const [view, setView] = useState<"map" | "cards">("map"), load = useLoad().data;
   const [hire, setHire] = useState(useSearchParams().has("new"));
   return (

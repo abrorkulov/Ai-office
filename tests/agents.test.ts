@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { as, call, company } from "./helpers";
+import { as, call, company, plug } from "./helpers";
 import { eq, sql } from "drizzle-orm";
 import { closeDb, schema, systemDb, tenant } from "@/server/db/client";
 import { currentAuth } from "@/server/security/session";
@@ -41,7 +41,7 @@ beforeEach(async () => {
 
 async function office(autonomy: "ask" | "auto" = "ask") {
   const c = await company();
-  await call(connRoute.POST, { body: { provider: "anthropic", label: "Claude", key: "sk-test-1234567890", model: "claude-opus-5-6" } });
+  await plug();
   const s = (await call(staffRoute.POST, { body: { template: "sales", name: "Вера" } })).data.id as string;
   if (autonomy === "auto") await call(staffOne.PATCH, { method: "PATCH", body: { autonomy }, params: { id: s } });
   return { c, s, org: c.auth.orgId };

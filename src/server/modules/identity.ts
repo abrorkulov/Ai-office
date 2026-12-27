@@ -19,7 +19,7 @@ export const emailChangeSchema = z.object({ email: z.string().trim().toLowerCase
 export const transferSchema = z.object({ userId: z.uuid(), password: z.string().min(1).max(200) });
 export const passwordOnly = z.object({ password: z.string().min(1).max(200) });
 
-async function checkPassword(a: Auth, password: string) {
+export async function checkPassword(a: Auth, password: string) {
   if (!(await limit(`pwd:${a.userId}`, 8, 900))) throw new HttpError(429, "Слишком много попыток");
   const [u] = await (await systemDb()).select({ hash: users.passwordHash }).from(users).where(eq(users.id, a.userId));
   if (!u || !(await verifyPassword(password, u.hash))) throw new HttpError(400, "Неверный пароль");

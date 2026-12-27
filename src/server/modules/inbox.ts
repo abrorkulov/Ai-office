@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { enqueueRun, RunLimitError } from "../agent/queue";
 import { schema, systemDb, tenant, type Tx } from "../db/client";
@@ -10,7 +10,7 @@ import { decryptSecret, encryptSecret } from "../security/crypto";
 import type { Auth } from "../security/session";
 import { byUser, logEvent } from "./events";
 
-const { channels, threads, inbox, staff, runs, approvals } = schema;
+const { channels, threads, inbox, organizations, staff, runs, approvals } = schema;
 
 // ───── Telegram ─────
 // Клиент пишет боту компании → сообщение попадает в переписку → ИИ-сотрудник готовит ответ →
@@ -108,7 +108,9 @@ export async function handleTelegram(hookId: string, secret: string | null, upda
   if (!c) return 404;
   const want = Buffer.from(c.hookSecretHash, "hex"), got = Buffer.from(sha(secret ?? ""), "hex");
   if (!secret || want.length !== got.length || !timingSafeEqual(want, got)) return 401;
-  if (!c.enabled) return 200;
+  // у закрытой компании сообщения не копятся и ИИ на них не отвечает
+  const [shut] = await db.select({ at: organizations.blockedAt }).from(organizations).where(eq(organizations.id, c.orgId));
+  if (!c.enabled || shut?.at) return 200;
   const m = update.message;
   // только личные текстовые сообщения от людей: группы и боты игнорируем
   if (!m?.text || !m.chat?.id || m.chat.type !== "private" || m.from?.is_bot || !m.message_id) return 200;
@@ -214,8 +216,10 @@ async function clientPrompt(tx: Tx, id: string, name: string, hint = "") {
  */
 export async function sendOutbox(max = 20) {
   const db = await systemDb();
+  // сервер остановился посреди отправки: дошло сообщение или нет, неизвестно, поэтому решает человек
+  await db.update(inbox).set({ status: "failed", error: "Отправка прервалась. Проверьте в Telegram, дошло ли сообщение" }).where(and(eq(inbox.status, "sending"), lt(inbox.sentAt, sql`now() - interval '5 minutes'`)));
   const batch = await db
-    .update(inbox).set({ status: "sending" })
+    .update(inbox).set({ status: "sending", sentAt: new Date() })
     .where(inArray(inbox.id, db.select({ id: inbox.id }).from(inbox).where(eq(inbox.status, "queued")).orderBy(asc(inbox.createdAt)).limit(max).for("update", { skipLocked: true })))
     .returning({ id: inbox.id, orgId: inbox.orgId, threadId: inbox.threadId, text: inbox.text });
   for (const m of batch) {

@@ -45,5 +45,3 @@ export function Paper({ text, className, plain }: { text: string; className?: st
   }
   return <div className={`space-y-3 [overflow-wrap:anywhere] ${className ?? ""}`}>{out}</div>;
 }
-/** Первые строки без разметки: для бирок и списков. */
-export const plainText = (s: string) => s.replace(/[#*`|]/g, " ").replace(/-{3,}/g, " ").replace(/\s+/g, " ").trim();

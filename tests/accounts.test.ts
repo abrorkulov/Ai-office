@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { as, call, company, jar, PASSWORD } from "./helpers";
+import { as, call, company, jar, PASSWORD, plug } from "./helpers";
 import { closeDb, schema, systemDb, tenant } from "@/server/db/client";
 import { currentAuth } from "@/server/security/session";
 import * as me from "@/app/api/me/route";
@@ -15,7 +15,6 @@ import * as login from "@/app/api/auth/login/route";
 import * as switchTo from "@/app/api/auth/switch/route";
 import * as all from "@/app/api/export/all/route";
 import * as contacts from "@/app/api/contacts/route";
-import * as connections from "@/app/api/connections/route";
 import * as staffRoute from "@/app/api/staff/route";
 import * as overview from "@/app/api/overview/route";
 import { NextRequest } from "next/server";
@@ -145,7 +144,7 @@ describe("полная выгрузка", () => {
     const o = await company("Своя выгрузка"), p = await invited(o, "admin");
     as(o);
     await call(contacts.POST, { body: { name: "Наш клиент" } });
-    await call(connections.POST, { body: { provider: "anthropic", label: "Claude", key: "sk-secret-value-123", model: "claude-opus-5-6" } });
+    await plug("sk-secret-value-123");
     const { status, text } = await load();
     expect(status).toBe(200);
     const data = JSON.parse(text);

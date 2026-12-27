@@ -12,11 +12,11 @@ import { useT } from "@/shared/i18n";
 import { Still, Who } from "@/ui/person";
 import { Button, Confirm, Field, IconButton, Input, Loading, Panel, Ready, Select, Sign, Textarea, Toggle } from "@/ui/kit";
 import { Paper } from "@/ui/paper";
-import { useAct, useChat, useConnections, useMember, useMe, useApprovals, useTasks, type Member } from "../app/data";
+import { useAct, useApprovals, useBoss, useChat, useConnections, useMember, useTasks, type Member } from "../app/data";
 import { ApprovalPanel } from "../tasks/approval";
 import { useComposer } from "../tasks/composer";
 import { TaskLine } from "../tasks/page";
-import { LIVE } from "./status";
+import { LIVE, plain } from "./status";
 
 type Tab = "talk" | "tasks" | "rules" | "skills" | "settings";
 
@@ -27,27 +27,27 @@ export function MemberPage({ id }: { id: string }) {
 
 function View({ c }: { c: Member }) {
   const t = useT(), compose = useComposer(), start = useSearchParams().get("tab");
-  const boss = useMe().data?.role !== "member", human = c.kind === "human";
+  const boss = useBoss(), human = c.kind === "human";
   const [tab, setTab] = useState<Tab>(start === "settings" && c.settings ? "settings" : "talk");
   const items = ([["talk", "Чат"], ["tasks", "Задачи"], ...(human ? [] : [["rules", "Правила", c.rules.length], ["skills", "Что можно"]]), ...(c.settings || (human && boss) || c.me ? [["settings", "Настройки"]] : [])] as [Tab, string, number?][]).map(([id, label, count]) => ({ id, label, count }));
   const stats = ([["Задач за месяц", c.stats.total], ["Принято", c.stats.accepted], ["Возвращено", c.stats.returned], ...(human ? [] : [["Документов", c.stats.files]])] as [string, number][]);
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <header className="relative isolate flex flex-col justify-between gap-10 lg:-mt-9 lg:min-h-[min(62dvh,560px)] lg:pt-9">
+      <header className="relative isolate flex flex-col justify-between gap-10 lg:-mt-8 lg:min-h-[min(44dvh,380px)] lg:pt-8">
         {!human && (
-          <div className="overflow-hidden max-lg:-mx-4 max-lg:-mt-3 max-lg:h-[230px] sm:max-lg:-mx-6 lg:absolute lg:inset-y-0 lg:-right-10 lg:-z-10 lg:w-[56%]">
+          <div className="overflow-hidden max-lg:-mx-4 max-lg:-mt-3 max-lg:h-[230px] sm:max-lg:-mx-6 lg:absolute lg:inset-y-0 lg:-right-9 lg:-z-10 lg:w-[50%]">
             <Still avatar={c.avatar} className="size-full object-[70%_36%] motion-safe:animate-[settle_1.2s_var(--ease-out-soft)_both]" />
             <span className="head absolute bottom-0 right-0 px-5 py-3 text-[26px] text-[#1d1512] max-lg:bottom-auto max-lg:right-0 max-lg:top-[179px]" style={{ background: COLORS[(c.color ?? 1) - 1]?.hex }}>{t(LIVE[c.status])}</span>
           </div>
         )}
-        <div><Sign text={c.name} className="!text-[clamp(84px,17vw,300px)]" /><p className="mt-5 text-xl">{t(c.title)}{human && <span className="text-ink-2">, {t(LIVE[c.status]).toLowerCase()}</span>}</p></div>
+        <div><Sign text={c.name} className="!text-[clamp(52px,6vw,96px)]" /><p className="mt-5 text-xl">{t(c.title)}{human && <span className="text-ink-2">, {t(LIVE[c.status]).toLowerCase()}</span>}</p></div>
         <div className={clsx("flex flex-wrap items-end gap-x-12 gap-y-6", !human && "lg:max-w-[42%]")}>
-          <dl className="flex flex-wrap gap-x-10 gap-y-3">{stats.map(([k, v]) => <div key={k}><dd className="sign tnum text-[clamp(48px,4.6vw,76px)]">{v}</dd><dt className="mt-2 text-sm text-ink-2">{t(k)}</dt></div>)}</dl>
+          <dl className="flex flex-wrap gap-x-10 gap-y-3">{stats.map(([k, v]) => <div key={k}><dd className="sign tnum text-[clamp(34px,2.8vw,44px)]">{v}</dd><dt className="mt-2 text-sm text-ink-2">{t(k)}</dt></div>)}</dl>
           <Button size="lg" onClick={() => compose({ staffId: c.id })}>{t("Дать задачу")}</Button>
         </div>
       </header>
       <nav aria-label={t("Раздел")} className="no-bar -mx-4 flex shrink-0 gap-x-7 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-4 lg:px-0">
-        {items.map((x) => <button key={x.id} type="button" aria-pressed={x.id === tab} onClick={() => setTab(x.id)} className={clsx("head whitespace-nowrap py-1 text-[clamp(30px,3vw,46px)] transition-opacity", x.id !== tab && "opacity-50 hover:opacity-100")}>{t(x.label)}{!!x.count && <sup className="tnum ml-1 text-[0.45em]">{x.count}</sup>}</button>)}
+        {items.map((x) => <button key={x.id} type="button" aria-pressed={x.id === tab} onClick={() => setTab(x.id)} className={clsx("head whitespace-nowrap py-1 text-[clamp(22px,1.8vw,28px)] transition-opacity", x.id !== tab && "opacity-50 hover:opacity-100")}>{t(x.label)}{!!x.count && <sup className="tnum ml-1 text-[0.45em]">{x.count}</sup>}</button>)}
       </nav>
       {tab === "talk" ? <Talk c={c} /> : tab === "tasks" ? <Tasks id={c.id} /> : tab === "rules" ? <Rules c={c} boss={boss} /> : tab === "skills" ? <Skills c={c} boss={boss} /> : <Settings c={c} />}
     </div>
@@ -79,7 +79,7 @@ function Talk({ c }: { c: Member }) {
                     {!own && <Who p={c} size={34} className="mt-0.5" />}
                     <div className={clsx("max-w-[min(620px,86%)] rounded-lg px-4 py-3", own ? "rounded-br-[4px] bg-ground-2" : "rounded-tl-[4px] border border-line bg-ground")}>
                       <p className={clsx("mb-0.5 text-xs", "text-ink-3")}>{m.authorName}, {when(m.at)}</p>
-                      <Paper text={m.text} />
+                      <Paper text={m.author === "system" ? plain(t, m.text) : m.text} />
                     </div>
                   </div>
                 );
@@ -163,7 +163,7 @@ function Settings({ c }: { c: Member }) {
   const body = { name: v.name, title: v.title, department: v.department, ...(s ? { avatar: v.avatar, color: v.color, instructions: v.instructions, connectionId: v.connectionId || null, model: v.model, effort: v.effort, dailyRunLimit: Number(v.dailyRunLimit) } : {}) };
   return (
     <form className="space-y-6 rounded-lg bg-paper p-5 sm:p-7" onSubmit={(e) => { e.preventDefault(); save.mutate(body); }}>
-      {c.me && <Field label="Где вы сейчас">{(p) => <Select {...p} defaultValue="available" onChange={(e) => presence.mutate(e.target.value as Presence)}>{Object.entries(PRESENCE).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Select>}</Field>}
+      {c.me && <Field label="Где вы сейчас">{(p) => <Select {...p} defaultValue={c.status in PRESENCE ? c.status : "available"} onChange={(e) => presence.mutate(e.target.value as Presence)}>{Object.entries(PRESENCE).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Select>}</Field>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Имя">{(p) => <Input {...p} required maxLength={60} value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} />}</Field>
         <Field label="Должность">{(p) => <Input {...p} required maxLength={80} value={v.title} onChange={(e) => set({ ...v, title: e.target.value })} />}</Field>

@@ -23,6 +23,10 @@ export interface Auth {
   verified: boolean;
   /** Офис открыт: тариф оплачен, компания пробная или оплата не подключена. */
   open: boolean;
+  /** Компания закрыта сервисом. */
+  blocked: boolean;
+  /** Управляет всем сервисом: видит /admin-shtat. */
+  superadmin: boolean;
   /** Этажей у компании и сколько их будет со следующего срока, если число уменьшили. */
   floors: number;
   keepFloors: number;
@@ -47,14 +51,14 @@ export const currentAuth = cache(async (): Promise<Auth | null> => {
   const db = await systemDb();
   const { sessions: s, users: u, memberships: m, organizations: o, subscriptions: p, staff } = schema;
   const find = () => db
-    .select({ id: s.id, userId: u.id, userName: u.name, email: u.email, verifiedAt: u.emailVerifiedAt, orgId: o.id, orgName: o.name, demo: o.demoExpiresAt, role: m.role, floors: o.floors, plan: p.status, next: p.nextFloors, staffId: staff.id, seen: s.lastSeenAt })
+    .select({ id: s.id, userId: u.id, userName: u.name, email: u.email, verifiedAt: u.emailVerifiedAt, orgId: o.id, orgName: o.name, demo: o.demoExpiresAt, role: m.role, floors: o.floors, gift: o.gift, blocked: o.blockedAt, superadmin: u.superadmin, plan: p.status, next: p.nextFloors, staffId: staff.id, seen: s.lastSeenAt })
     .from(s)
     .innerJoin(u, eq(u.id, s.userId))
     .innerJoin(o, eq(o.id, s.orgId))
     .innerJoin(m, and(eq(m.orgId, o.id), eq(m.userId, u.id)))
     .leftJoin(p, eq(p.orgId, o.id))
     .leftJoin(staff, and(eq(staff.orgId, o.id), eq(staff.userId, u.id), isNull(staff.archivedAt)))
-    .where(and(eq(s.id, hashToken(token)), gt(s.expiresAt, new Date())))
+    .where(and(eq(s.id, hashToken(token)), gt(s.expiresAt, new Date()), isNull(u.blockedAt)))
     .limit(1);
   let [r] = await find();
   if (!r && env().showcase && (await (await import("../modules/showcase")).revive(token))) [r] = await find();
@@ -65,7 +69,7 @@ export const currentAuth = cache(async (): Promise<Auth | null> => {
   return {
     sessionId: r.id, userId: r.userId, userName: r.userName, email: r.email, orgId: r.orgId, orgName: r.orgName,
     demo: !!r.demo, demoExpiresAt: r.demo?.toISOString() ?? null, role: r.role, verified: !!r.demo || !mailEnabled() || !!r.verifiedAt,
-    open: !!r.demo || !billingEnabled() || isLive(r.plan), floors: r.floors, keepFloors: Math.min(r.floors, r.next ?? r.floors), staffId: r.staffId,
+    open: !!r.demo || !billingEnabled() || r.gift || isLive(r.plan), blocked: !!r.blocked, superadmin: r.superadmin, floors: r.floors, keepFloors: Math.min(r.floors, r.next ?? r.floors), staffId: r.staffId,
   };
 });
 

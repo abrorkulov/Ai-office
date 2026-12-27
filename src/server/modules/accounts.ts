@@ -88,6 +88,7 @@ export async function login(i: z.infer<typeof loginSchema>, ip: string) {
     if (!i.code) throw new HttpError(401, "Введите код из приложения", { code: ["Введите код из приложения-аутентификатора"] });
     if (!(await checkSecondFactor(u.id, i.code))) throw new HttpError(401, "Неверный код", { code: ["Неверный код. Подождите новый или введите резервный"] });
   }
+  if (u.blockedAt) throw new HttpError(403, "Аккаунт закрыт. Напишите в поддержку сервиса");
   const [m] = await db.select({ orgId: memberships.orgId }).from(memberships).where(eq(memberships.userId, u.id)).orderBy(desc(memberships.createdAt)).limit(1);
   await clearLimit(key);
   if (m) return startSession(u.id, m.orgId);
@@ -280,7 +281,8 @@ export async function resetPassword(token: string, password: string) {
     if (!r) throw new HttpError(404, "Ссылка недействительна или истекла");
     // за время жизни ссылки человек мог вступить в другую компанию
     const all = await tx.select().from(memberships).where(eq(memberships.userId, r.userId));
-    if (!r.selfService && (all.length !== 1 || all[0].orgId !== r.orgId)) throw new HttpError(404, "Ссылка недействительна или истекла");
+    // ссылка от сервиса (без компании) годится всегда: её выдал управляющий, подтвердив своим паролем
+    if (!r.selfService && r.orgId && (all.length !== 1 || all[0].orgId !== r.orgId)) throw new HttpError(404, "Ссылка недействительна или истекла");
     // ссылка из письма доказывает и то, что почта его
     await tx.update(users).set({ passwordHash, ...(r.selfService ? { emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` } : {}) }).where(eq(users.id, r.userId));
     await tx.delete(sessions).where(eq(sessions.userId, r.userId));

@@ -19,7 +19,7 @@ export function Models() {
     <>
       <p className="max-w-2xl text-ink-2">{t("ИИ-сотрудники работают на вашем ключе. Мы шифруем его и больше никому не показываем: в интерфейсе видны только последние символы.")}</p>
       <Patch />
-      <Ready q={q}>{(list) => demo ? <p className="text-ink-2">{t("Свой ключ можно подключить после регистрации.")}</p> : list.length ? <ul className="space-y-2">{list.map((c) => <Row key={c.id} c={c} />)}</ul> : <Empty icon={Cpu} title="Модель не подключена" text="Без неё сотрудники не могут работать. Нужен ключ Claude, OpenAI или другого сервиса с таким же API" />}</Ready>
+      <Ready q={q}>{(list) => demo ? <p className="text-ink-2">{t("Свой ключ можно подключить после регистрации.")}</p> : list.length ? <ul className="space-y-2">{list.map((c) => <Row key={c.id} c={c} />)}</ul> : <Empty icon={Cpu} title="Модель не подключена" text="Без неё сотрудники не могут работать. Нужен ключ Claude, OpenAI, Gemini или другого сервиса" />}</Ready>
       {!demo && <Button onClick={() => setAdd(true)}><Plus size={20} />{t("Подключить модель")}</Button>}
       <Modal open={add} onClose={() => setAdd(false)} title="Подключить модель"><Form close={() => setAdd(false)} /></Modal>
     </>
@@ -54,7 +54,7 @@ function Form({ close }: { close: () => void }) {
   const save = useAct(() => api.post("/connections", { ...v, baseUrl: v.provider === "compatible" ? v.baseUrl : null }), () => close());
   return (
     <form className="space-y-4" autoComplete="off" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-      <Field label="Сервис" hint={PROVIDERS[v.provider].hint}>{(p) => <Select {...p} value={v.provider} onChange={(e) => { const x = e.target.value as Provider; set({ ...v, provider: x, label: { anthropic: "Claude", openai: "OpenAI", compatible: "" }[x], model: PROVIDERS[x].models[0] ?? "" }); }}>{Object.entries(PROVIDERS).map(([k, x]) => <option key={k} value={k}>{t(x.label)}</option>)}</Select>}</Field>
+      <Field label="Сервис" hint={PROVIDERS[v.provider].hint}>{(p) => <Select {...p} value={v.provider} onChange={(e) => { const x = e.target.value as Provider; set({ ...v, provider: x, label: { anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", compatible: "" }[x], model: PROVIDERS[x].models[0] ?? "" }); }}>{Object.entries(PROVIDERS).map(([k, x]) => <option key={k} value={k}>{t(x.label)}</option>)}</Select>}</Field>
       <Field label="Как назвать">{(p) => <Input {...p} required maxLength={60} value={v.label} onChange={(e) => set({ ...v, label: e.target.value })} />}</Field>
       {v.provider === "compatible" && <Field label="Адрес API">{(p) => <Input {...p} type="url" required placeholder="https://…/v1" value={v.baseUrl} onChange={(e) => set({ ...v, baseUrl: e.target.value })} />}</Field>}
       <Field label="Ключ API">{(p) => <Input {...p} type="password" required autoComplete="off" value={v.key} onChange={(e) => set({ ...v, key: e.target.value })} />}</Field>

@@ -12,7 +12,7 @@ import { useT } from "@/shared/i18n";
 import { useSize } from "@/ui/hooks";
 import { Button, buttonClass } from "@/ui/kit";
 import { Still, Who } from "@/ui/person";
-import { useAct, useMe, type Overview, type Person, type TeamLoad } from "../app/data";
+import { useAct, useBoss, type Overview, type Person, type TeamLoad } from "../app/data";
 import { useComposer } from "../tasks/composer";
 import { DOT, LIVE, jobOf } from "./status";
 
@@ -25,12 +25,13 @@ function layout(staff: Person[], w: number) {
   const per = Math.max(3, Math.floor((w - 24) / 118)), spots: Spot[] = [];
   let y = 96;
   for (const list of [staff.filter((p) => p.kind === "human"), staff.filter((p) => p.lead), staff.filter((p) => p.kind === "ai" && !p.lead)]) {
-    const rows = Math.ceil(list.length / per);
+    // ряды поровну: семеро встают четыре и три, а не шесть и один
+    const rows = Math.ceil(list.length / per), size = Math.ceil(list.length / Math.max(1, rows));
     for (let r = 0; r < rows; r++) {
-      const row = list.slice(r * per, r * per + per), gap = Math.min(158, (w - 24) / row.length);
+      const row = list.slice(r * size, r * size + size), gap = Math.min(158, (w - 24) / row.length);
       // широкий ряд слегка выгнут дугой, как места в зале
-      row.forEach((p, i) => { const k = i - (row.length - 1) / 2; spots.push({ p, x: w / 2 + k * gap, y: y + (row.length > 4 ? (1 - (k / (row.length / 2)) ** 2) * 30 : 0) }); });
-      y += r === rows - 1 ? TIER : 150;
+      row.forEach((p, i) => { const k = i - (row.length - 1) / 2; spots.push({ p, x: w / 2 + k * gap, y: y + (rows === 1 && row.length > 4 ? (1 - (k / (row.length / 2)) ** 2) * 30 : 0) }); });
+      y += r === rows - 1 ? TIER : 172;
     }
   }
   return { spots, h: y - TIER + 128 };
@@ -95,7 +96,7 @@ function Node({ s, i, d, load, on, faint, onPick, onOver }: { s: Spot; i: number
 
 /** Выбранный сотрудник: чем занят, сколько успевает и от кого получает работу. */
 function Side({ p, d, load, onPick }: { p: Person; d: Overview; load?: TeamLoad; onPick: (id: string) => void }) {
-  const t = useT(), compose = useComposer(), boss = useMe().data?.role !== "member", me = load?.people.find((x) => x.id === p.id), { task, step } = jobOf(p, d.tasks);
+  const t = useT(), compose = useComposer(), boss = useBoss(), me = load?.people.find((x) => x.id === p.id), { task, step } = jobOf(p, d.tasks);
   const toggle = useAct(() => api.patch(`/staff/${p.id}`, { enabled: p.status === "paused" }));
   const max = Math.max(1, ...(me?.days ?? []));
   const near = (load?.links ?? []).filter((l) => l.to === p.id || l.from === p.id).sort((a, b) => b.n - a.n).slice(0, 3);

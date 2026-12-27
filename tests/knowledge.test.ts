@@ -46,6 +46,7 @@ describe("база знаний", () => {
     expect((await call(docOne.GET, { params: { id: a } })).data.mine).toBe(false);
     expect((await call(docOne.PATCH, { method: "PATCH", body: { body: "взлом" }, params: { id: a } })).status).toBe(403);
     expect((await call(docOne.DELETE, { method: "DELETE", params: { id: a } })).status).toBe(403);
+    expect((await call(docsRoute.POST, { body: { title: "Сразу наверх", pinned: true } })).status).toBe(403);
     const own = (await call(docsRoute.POST, { body: { title: "Мой черновик" } })).data.id;
     expect((await call(docOne.PATCH, { method: "PATCH", body: { body: "текст" }, params: { id: own } })).status).toBe(200);
     expect((await call(docOne.PATCH, { method: "PATCH", body: { pinned: true }, params: { id: own } })).status).toBe(403);

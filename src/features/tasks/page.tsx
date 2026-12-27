@@ -12,7 +12,7 @@ import { useT } from "@/shared/i18n";
 import { useNow } from "@/ui/hooks";
 import { Who } from "@/ui/person";
 import { Button, Empty, Input, PageHead, Ready, Seg, Tag } from "@/ui/kit";
-import { useAct, useMe, useOverview, useSchedule, useTasks, type TaskRow } from "../app/data";
+import { useAct, useBoss, useMe, useOverview, useSchedule, useTasks, type TaskRow } from "../app/data";
 import { TASK, progress } from "../team/status";
 import { Stream } from "./stream";
 import { useComposer } from "./composer";
@@ -27,7 +27,7 @@ export function TasksPage() {
   const t = useT(), router = useRouter(), compose = useComposer(), now = useNow(30_000);
   const v = useSearchParams().get("view") as View | null, view: View = v && VIEWS.includes(v) ? v : "live";
   const q = useTasks(), plan = useSchedule(), team = useOverview().data;
-  const [add, setAdd] = useState(false), me = useMe().data, boss = me?.role !== "member";
+  const [add, setAdd] = useState(false), me = useMe().data, boss = useBoss();
   const [who, setWho] = useState<string | null>(null), [text, setText] = useState(""), [pick, setPick] = useState<Pick>("all");
   const own = team?.staff.find((p) => p.me)?.id, asked = new Set(team?.approvals.map((a) => a.taskId));
   const late = (x: TaskRow) => !!x.dueAt && ["todo", "running"].includes(x.status) && +new Date(x.dueAt) < now;
@@ -49,7 +49,7 @@ export function TasksPage() {
     <div className="flex flex-1 flex-col">
       <PageHead title="Задачи">
         <Seg label="Что показать" value={view} onChange={(id) => router.replace(id === "live" ? "/app/tasks" : `/app/tasks?view=${id}`, { scroll: false })} items={[{ id: "live", label: "Лента" }, { id: "board", label: "Доска", count: live.length }, { id: "plan", label: "Расписание", count: plan.data?.length }, { id: "done", label: "Архив" }]} />
-        {view === "plan" ? boss && <Button onClick={() => setAdd(true)}><Plus size={19} />{t("Добавить в расписание")}</Button> : <Button className="max-sm:hidden" onClick={() => compose()}><Plus size={19} />{t("Новая задача")}</Button>}
+        {view === "plan" ? boss && <Button onClick={() => setAdd(true)}><Plus size={19} />{t("Добавить в расписание")}</Button> : <Button className="max-sm:hidden lg:hidden" onClick={() => compose()}><Plus size={19} />{t("Новая задача")}</Button>}
       </PageHead>
       {view !== "plan" && view !== "live" && roots.length > 0 && (
         <div className="mb-4 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3">

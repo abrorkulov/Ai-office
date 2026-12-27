@@ -2,10 +2,11 @@ import "server-only";
 import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { PROVIDERS, type Provider } from "@/shared/catalog";
-import { anthropicProvider, openAiProvider, ProviderError } from "../agent/providers";
+import { anthropicProvider, API, openAiProvider, ProviderError } from "../agent/providers";
 import { decryptSecret, encryptSecret, keyHint } from "../security/crypto";
 import { assertSafeUrl, BlockedUrlError } from "../security/safe-fetch";
 import { schema, tenant } from "../db/client";
+import { logError } from "../log";
 import { HttpError, notFound } from "../http/route";
 import type { Auth } from "../security/session";
 import { byUser, logEvent } from "./events";
@@ -40,16 +41,38 @@ export async function wiring(a: Auth) {
   });
 }
 
+function addressOf(i: z.infer<typeof connectionSchema>) {
+  if (i.provider !== "compatible") return null;
+  try {
+    return assertSafeUrl(i.baseUrl!, { httpsOnly: true }).toString().replace(/\/+$/, "");
+  } catch (e) {
+    throw new HttpError(400, e instanceof BlockedUrlError ? e.message : "Неверный адрес API");
+  }
+}
+/** Самый короткий запрос к модели: проверяет ключ, адрес и название модели разом. Пустая строка — всё в порядке. */
+async function trouble(c: { provider: Provider; baseUrl: string | null; model: string }, apiKey: string) {
+  const p = c.provider === "anthropic" ? anthropicProvider : openAiProvider;
+  try {
+    await p.step({ apiKey, baseUrl: c.baseUrl ?? API[c.provider], model: c.model, effort: "low", system: "Answer in one word.", tools: [], transcript: p.start("Say: ready") });
+    return "";
+  } catch (e) {
+    if (e instanceof ProviderError || e instanceof BlockedUrlError) return e.message;
+    logError("connection", e);
+    return "Нет связи с провайдером";
+  }
+}
+
+/** Подключение из настроек: сначала проверяем ключ, потом сохраняем. Нерабочий ключ в компанию не попадает. */
+export async function connect(a: Auth, i: z.infer<typeof connectionSchema>) {
+  if (a.demo) throw new HttpError(403, "В демо подключать ключи нельзя. Создайте аккаунт компании");
+  const bad = await trouble({ ...i, baseUrl: addressOf(i) }, i.key);
+  if (bad) throw new HttpError(400, bad);
+  return createConnection(a, i);
+}
+
 export async function createConnection(a: Auth, i: z.infer<typeof connectionSchema>) {
   if (a.demo) throw new HttpError(403, "В демо подключать ключи нельзя. Создайте аккаунт компании");
-  let baseUrl: string | null = null;
-  if (i.provider === "compatible") {
-    try {
-      baseUrl = assertSafeUrl(i.baseUrl!, { httpsOnly: true }).toString().replace(/\/+$/, "");
-    } catch (e) {
-      throw new HttpError(400, e instanceof BlockedUrlError ? e.message : "Неверный адрес API");
-    }
-  }
+  const baseUrl = addressOf(i);
   return tenant(a.orgId, async (tx) => {
     const [r] = await tx.insert(connections).values({ orgId: a.orgId, provider: i.provider, label: i.label, baseUrl, defaultModel: i.model, keyEnc: encryptSecret(a.orgId, i.key), keyHint: keyHint(i.key) }).returning({ id: connections.id });
     // сотрудники без модели сразу начинают работать
@@ -58,20 +81,12 @@ export async function createConnection(a: Auth, i: z.infer<typeof connectionSche
     return r;
   });
 }
-/** Самый короткий запрос к модели: проверяет ключ, адрес и название модели разом. */
 export async function testConnection(a: Auth, id: string) {
   if (a.demo) throw new HttpError(403, "В демо внешние подключения отключены");
   const c = await tenant(a.orgId, async (tx) => (await tx.select().from(connections).where(eq(connections.id, id)))[0]);
   if (!c) throw notFound("Подключение не найдено");
-  const p = c.provider === "anthropic" ? anthropicProvider : openAiProvider;
-  try {
-    await p.step({ apiKey: decryptSecret(a.orgId, c.keyEnc), baseUrl: c.baseUrl, model: c.defaultModel, effort: "low", system: "Answer in one word.", tools: [], transcript: p.start("Say: ready") });
-    return { ok: true, message: `Модель «${c.defaultModel}» отвечает` };
-  } catch (e) {
-    if (e instanceof ProviderError || e instanceof BlockedUrlError) return { ok: false, message: e.message };
-    console.error("[connection test]", (e as Error).name);
-    return { ok: false, message: "Нет связи с провайдером" };
-  }
+  const bad = await trouble({ ...c, model: c.defaultModel }, decryptSecret(a.orgId, c.keyEnc));
+  return { ok: !bad, message: bad || `Модель «${c.defaultModel}» отвечает` };
 }
 
 export async function deleteConnection(a: Auth, id: string) {

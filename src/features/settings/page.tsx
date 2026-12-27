@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import clsx from "clsx";
 import { useT } from "@/shared/i18n";
 import { Sign } from "@/ui/kit";
@@ -27,7 +27,9 @@ const TABS: { id: string; label: string; all?: boolean; body: () => ReactNode }[
 
 export function SettingsPage() {
   const t = useT(), router = useRouter(), s = useSearchParams().get("s");
-  const { data: me } = useMe();
+  const { data: me } = useMe(), on = useRef<HTMLButtonElement>(null);
+  // на телефоне вкладки листаются вбок: открытая должна быть видна
+  useEffect(() => { const el = on.current, bar = el?.parentElement; if (el && bar) bar.scrollLeft = el.offsetLeft - (bar.clientWidth - el.clientWidth) / 2; }, [s, me]);
   if (!me) return null;
   const tabs = TABS.filter((x) => x.all || me.role !== "member");
   const cur = tabs.find((x) => x.id === s) ?? tabs[0];
@@ -37,10 +39,10 @@ export function SettingsPage() {
       <div className="grid items-start gap-x-6 gap-y-4 lg:grid-cols-[210px_minmax(0,1fr)]">
         <nav aria-label={t("Настройки")} className="no-bar -mx-4 flex gap-0.5 overflow-x-auto px-4 lg:sticky lg:top-9 lg:mx-0 lg:flex-col lg:px-0">
           {tabs.map((x) => (
-            <button key={x.id} type="button" ref={x.id === cur.id ? (el) => el?.scrollIntoView({ block: "nearest", inline: "center" }) : undefined} aria-current={x.id === cur.id ? "page" : undefined} onClick={() => router.replace(`/app/settings?s=${x.id}`, { scroll: false })} className={clsx("head shrink-0 whitespace-nowrap px-2 py-1.5 text-left text-[30px] transition-opacity first:pl-0 lg:px-0", x.id !== cur.id && "opacity-65 hover:opacity-100")}>{t(x.label)}</button>
+            <button key={x.id} type="button" ref={x.id === cur.id ? on : undefined} aria-current={x.id === cur.id ? "page" : undefined} onClick={() => router.replace(`/app/settings?s=${x.id}`, { scroll: false })} className={clsx("head shrink-0 whitespace-nowrap px-2 py-1.5 text-left text-[30px] transition-opacity first:pl-0 lg:px-0", x.id !== cur.id && "opacity-65 hover:opacity-100")}>{t(x.label)}</button>
           ))}
         </nav>
-        <div key={cur.id} className="min-w-0 max-w-6xl"><Sign as="h2" text={t(cur.label)} className="mb-6 !text-[clamp(64px,9.4vw,150px)] lg:mb-8" /><div className="space-y-4 motion-safe:animate-arrive">{cur.body()}</div></div>
+        <div key={cur.id} className="min-w-0 max-w-6xl"><Sign as="h2" text={t(cur.label)} className="mb-5" /><div className="space-y-4 motion-safe:animate-arrive">{cur.body()}</div></div>
       </div>
     </>
   );

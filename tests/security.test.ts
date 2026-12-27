@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, call, company, jar, PASSWORD } from "./helpers";
+import { as, call, company, jar, PASSWORD, plug } from "./helpers";
 import { eq, sql } from "drizzle-orm";
 import { closeDb, schema, systemDb, tenant } from "@/server/db/client";
 import { currentAuth } from "@/server/security/session";
@@ -268,7 +268,7 @@ describe("секреты", () => {
   it("ключ API не возвращается и лежит в базе зашифрованным", async () => {
     as(a);
     const key = "sk-test-1234567890abcdef";
-    expect((await call(connRoute.POST, { body: { provider: "anthropic", label: "Claude", key, model: "claude-opus-5-6" } })).status).toBe(200);
+    expect((await plug(key)).status).toBe(200);
     const list = await call(connRoute.GET);
     expect(JSON.stringify(list.data)).not.toContain(key);
     expect(list.data[0].keyHint).toBe("••••cdef");

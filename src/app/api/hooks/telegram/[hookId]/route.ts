@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { kick } from "@/server/http/kick";
+import { logError } from "@/server/log";
 import { handleTelegram } from "@/server/modules/inbox";
 import { limit } from "@/server/security/rate-limit";
 
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ hookId: st
     if (status === 200) kick();
     return new Response(null, { status });
   } catch (e) {
-    console.error("[telegram]", e instanceof Error ? e.message.split("\nparams:")[0] : e);
+    logError("telegram", e);
     return new Response(null, { status: 500 });
   }
 }

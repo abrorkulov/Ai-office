@@ -62,9 +62,9 @@ export function Modal({ open, onClose, title, children, wide, bare, full }: { op
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/65" />
         <Dialog.Content data-room={room} aria-describedby={undefined} className={full ? "fixed inset-0 z-50 flex flex-col overflow-y-auto bg-ground text-ink motion-safe:animate-[unfold_.6s_cubic-bezier(.7,0,.15,1)]" : clsx("fixed text-ink inset-x-3 bottom-3 z-50 mx-auto flex max-h-[calc(100dvh-24px)] flex-col overflow-hidden sm:bottom-auto sm:top-[max(12px,8dvh)] sm:max-h-[84dvh] motion-safe:animate-[dialog-in_.32s_var(--ease-out-soft)]", !bare && "bg-paper", wide ? "max-w-3xl" : "max-w-lg")}>
-          {full ? <div className="flex items-start justify-between gap-4 px-4 pt-5 sm:px-10 sm:pt-8"><Dialog.Title className="sign text-[clamp(60px,min(9vw,15dvh),150px)]">{t(title)}</Dialog.Title><Dialog.Close asChild><IconButton label="Закрыть" className="!size-12"><X size={30} /></IconButton></Dialog.Close></div> : bare ? <Dialog.Title className="sr-only">{t(title)}</Dialog.Title> : (
+          {full ? <div className="flex items-start justify-between gap-4 px-4 pt-5 sm:px-10 sm:pt-7"><Dialog.Title className="text-[clamp(38px,3.8vw,60px)]">{t(title)}</Dialog.Title><Dialog.Close asChild><IconButton label="Закрыть" className="!size-11"><X size={26} /></IconButton></Dialog.Close></div> : bare ? <Dialog.Title className="sr-only">{t(title)}</Dialog.Title> : (
             <div className="flex items-center justify-between gap-3 pb-1 pl-6 pr-3 pt-4">
-              <Dialog.Title className="text-[38px]">{t(title)}</Dialog.Title>
+              <Dialog.Title className="text-[30px]">{t(title)}</Dialog.Title>
               <Dialog.Close asChild><IconButton label="Закрыть"><X size={22} /></IconButton></Dialog.Close>
             </div>
           )}
@@ -112,19 +112,15 @@ export function Seg<T extends string>({ value, onChange, items, label }: { value
   );
 }
 
-/** Имя комнаты вывеской: буквы поднимаются из-за края стены. */
+/** Заголовок страницы. */
 export function Sign({ text, className, as: Tag = "h1" }: { text: string; className?: string; as?: "h1" | "h2" }) {
-  return (
-    <Tag key={text} aria-label={text} className={clsx("sign -mb-[0.13em] flex overflow-hidden pb-[0.19em] pt-[0.06em] text-[clamp(76px,12.5vw,196px)]", className)}>
-      {[...text].map((c, i) => <span key={i} aria-hidden className="inline-block whitespace-pre motion-safe:animate-[letter_.7s_var(--ease-out-soft)_both]" style={{ animationDelay: `${280 + i * 34}ms` }}>{c}</span>)}
-    </Tag>
-  );
+  return <Tag className={clsx("min-w-0 py-[0.06em] text-[clamp(38px,3.4vw,52px)] [overflow-wrap:anywhere]", className)}>{text}</Tag>;
 }
 
 export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
   const t = useT();
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:mb-8">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <Sign text={t(title)} />
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -152,7 +148,7 @@ export function Empty({ icon: Icon, title, text, action, className }: { icon?: L
   return (
     <div className={clsx("flex flex-col items-center px-5 py-10 text-center", className)}>
       {Icon && <Icon size={44} strokeWidth={1.2} className="mb-5 text-ink-2" />}
-      <p className="head text-[clamp(40px,5vw,72px)] !leading-[0.9]">{t(title)}</p>
+      <p className="head text-[clamp(28px,2.4vw,36px)]">{t(title)}</p>
       {text && <p className="mt-2 max-w-md text-ink-2">{t(text)}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>

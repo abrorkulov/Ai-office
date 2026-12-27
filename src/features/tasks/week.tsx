@@ -8,7 +8,7 @@ import { when } from "@/shared/format";
 import { useI18n, useT } from "@/shared/i18n";
 import { Who } from "@/ui/person";
 import { Button, Confirm, Empty, Field, IconButton, Input, Modal, Ready, Select, Textarea, Toggle } from "@/ui/kit";
-import { useAct, useMe, useOverview, useSchedule, type ScheduleRow } from "../app/data";
+import { useAct, useBoss, useOverview, useSchedule, type ScheduleRow } from "../app/data";
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 /** Имена дней на языке интерфейса; 5 января 2026 — понедельник. */
@@ -21,7 +21,7 @@ const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${S
 /** Неделя: задачи, которые ставятся сами, стоят в своих днях. */
 export function Week({ add, onAdd }: { add: boolean; onAdd: (v: boolean) => void }) {
   const t = useT(), q = useSchedule(), days = useDays("long");
-  const boss = useMe().data?.role !== "member";
+  const boss = useBoss();
   const [open, setOpen] = useState<string | null>(null);
   const shut = () => { setOpen(null); onAdd(false); };
   const [today] = useState(() => new Date().getDay() || 7);

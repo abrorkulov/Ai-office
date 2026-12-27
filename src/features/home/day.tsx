@@ -145,7 +145,7 @@ function Dial({ d, rows, now, ahead, hour, onHour, title }: { d: DayData; rows: 
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center" style={{ width: hole * 1.6 }}>
             {run ? <><Who p={run} size={size > 420 ? 52 : 34} className="!rounded-full" /><b className="mt-1.5 max-w-full truncate leading-tight">{run.name}</b><span className="line-clamp-2 text-xs text-ink-2">{run.title}</span><span className="tnum mt-0.5 text-xs text-ink-3">{clock(run.startedAt!)}, {span(+new Date(run.finishedAt ?? now ?? from + all) - +new Date(run.startedAt!))}</span></>
               : look !== null ? <><b className="head tnum text-[clamp(18px,2.2vw,26px)] leading-tight">{clock(from + look * HOUR)}</b><span className="mt-1 text-sm text-ink-2">{t("Событий: {n}", { n: seen ?? 0 })}</span></>
-              : <><b className="head text-[clamp(48px,6.6vw,104px)] !leading-[0.85]">{now ? clock(now) : d.now.ready}</b><span className="mt-2 text-sm text-ink-2">{now ? t("Событий: {n}", { n: rows.length }) : t("работ сдано")}</span>{!now && <span className="text-xs text-ink-3">{title}</span>}</>}
+              : <><b className="head text-[clamp(34px,3.6vw,54px)] !leading-[0.95]">{now ? clock(now) : d.now.ready}</b><span className="mt-2 text-sm text-ink-2">{now ? t("Событий: {n}", { n: rows.length }) : t("работ сдано")}</span>{!now && <span className="text-xs text-ink-3">{title}</span>}</>}
           </div>
         </div>
       )}

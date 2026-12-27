@@ -9,13 +9,13 @@ import { ROLES } from "@/shared/catalog";
 import { day } from "@/shared/format";
 import { useT } from "@/shared/i18n";
 import { Button, Confirm, Field, IconButton, Input, Modal, Ready, Select } from "@/ui/kit";
-import { useAct, useMe, usePeople } from "../app/data";
+import { useAct, useBoss, useMe, usePeople } from "../app/data";
 
 type Link = { path: string; emailed?: boolean };
 
 export function PeopleTab() {
   const t = useT(), q = usePeople(), { data: me } = useMe();
-  const boss = me?.role !== "member", owner = me?.role === "owner";
+  const boss = useBoss(), owner = me?.role === "owner";
   const [v, set] = useState({ email: "", role: "member" }), [link, setLink] = useState<(Link & { title: string }) | null>(null);
   const invite = useAct(() => api.post<Link>("/org/invites", v), (r) => { set({ ...v, email: "" }); setLink({ ...r, title: "Приглашение" }); });
   const role = useAct((x: { id: string; role: string }) => api.patch(`/org/people/${x.id}`, { role: x.role }), "Сохранено");

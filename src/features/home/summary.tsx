@@ -9,14 +9,14 @@ import { ago, usd, when } from "@/shared/format";
 import { useT } from "@/shared/i18n";
 import { Loading, Modal, PageHead, Panel, Ready } from "@/ui/kit";
 import { Who } from "@/ui/person";
-import { useApprovals, useBudget, useDocs, useMe, useOverview, useTasks, type Overview } from "../app/data";
+import { useApprovals, useBoss, useBudget, useDocs, useOverview, useTasks, type Overview } from "../app/data";
 import { CompanyDay } from "./day";
 import { ApprovalPanel, type Ask } from "../tasks/approval";
 import { progress } from "../team/status";
 
 /** Сводка: всё, что офис показывает светом, здесь цифрами и списками. */
 export function SummaryPage() {
-  const q = useOverview(), boss = useMe().data?.role !== "member";
+  const q = useOverview(), boss = useBoss();
   return (
     <>
       <PageHead title="Сводка" />

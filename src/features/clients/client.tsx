@@ -12,9 +12,9 @@ import { day, money, span, when } from "@/shared/format";
 import { useT } from "@/shared/i18n";
 import { useNow, useSize } from "@/ui/hooks";
 import { Button, buttonClass, Confirm, Empty, IconButton, Loading, Modal, Seg, Textarea } from "@/ui/kit";
-import { useAct, useContact, useDeals, useMe, type ContactFull } from "../app/data";
+import { useAct, useContact, useDeals, type ContactFull } from "../app/data";
 import { useComposer } from "../tasks/composer";
-import { TASK } from "../team/status";
+import { plain, TASK } from "../team/status";
 import { ContactForm } from "./clients";
 import { DealForm } from "./deals";
 import { Pulse } from "./pulse";
@@ -40,8 +40,8 @@ export function ClientCard({ id, close }: { id: string; close: () => void }) {
     <>
       <Button look="ghost" className="-ml-3 mb-3 w-fit" onClick={close}><ArrowLeft size={19} />{t("Все клиенты")}</Button>
       <section>
-        <div className="flex flex-wrap items-center items-end gap-x-5 gap-y-4">
-          <div className="mr-auto min-w-0"><h1 className="sign truncate py-[0.08em] text-[clamp(64px,9vw,140px)]">{name}</h1><p className="flex flex-wrap gap-x-4 text-ink-2">{c.company && <span>{c.name}</span>}{c.email && <a href={`mailto:${c.email}`} className="hover:underline">{c.email}</a>}{c.phone && <a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`} className="tnum hover:underline">{c.phone}</a>}</p></div>
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-4">
+          <div className="mr-auto min-w-0"><h1 className="head truncate py-[0.08em] text-[clamp(40px,4.2vw,64px)]">{name}</h1><p className="flex flex-wrap gap-x-4 text-ink-2">{c.company && <span>{c.name}</span>}{c.email && <a href={`mailto:${c.email}`} className="hover:underline">{c.email}</a>}{c.phone && <a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`} className="tnum hover:underline">{c.phone}</a>}</p></div>
           <div className="flex flex-wrap gap-2">
             {c.threads[0] && <Link href={`/app/messages?id=${c.threads[0].id}`} className={buttonClass("paper")}><MessageCircle size={18} />{t("Переписка")}</Link>}
             <Button onClick={() => compose({ title: t("Письмо для {name}", { name: c.name }), brief: [c.company, c.email, c.notes].filter(Boolean).join("\n"), contact: { id, name } })}><Send size={17} />{t("Дать задачу")}</Button>
@@ -127,16 +127,16 @@ function NextDate({ value, busy, onChange }: { value: string | null; busy: boole
 
 /** Общая ось: слева разговоры, справа сделки и задачи. На телефоне всё по одну сторону. */
 function Spine({ id, line, onDeal }: { id: string; line: Item[]; onDeal: (id: string) => void }) {
-  const t = useT(), me = useMe().data;
+  const t = useT();
   const del = useAct((touch: string) => api.del(`/contacts/${id}/touches/${touch}`));
   if (!line.length) return <p className="py-6 text-ink-3">{t("Пока ничего. Запишите первый разговор")}</p>;
   return (
     <ol className="relative space-y-3 before:absolute before:bottom-3 before:left-[17px] before:top-3 before:w-0.5 before:bg-line-2 lg:before:left-1/2 lg:before:-translate-x-1/2">
       <AnimatePresence initial={false}>
         {line.map((x) => {
-          const k = KIND[x.kind], left = TALK.has(x.kind), own = ["call", "meeting", "letter", "note"].includes(x.kind) && (me?.role !== "member" || me.userName === x.who);
+          const k = KIND[x.kind], left = TALK.has(x.kind), own = !!x.own;
           const title = x.kind === "deal" ? x.title : x.kind === "task" ? x.title : x.kind === "start" ? t(x.title) : "";
-          const body = <><p className="flex items-center gap-2 text-sm text-ink-3"><span className="font-semibold text-ink-2">{x.stage ? t(DEAL_STAGES[x.stage].label) : t(k.label)}</span>{x.who && <span className="truncate">{x.who}</span>}<span className="tnum ml-auto shrink-0">{when(x.at)}</span></p>{title && <b className="mt-0.5 block [overflow-wrap:anywhere]">{title}</b>}{x.text && <p className={clsx("mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]", title && "text-ink-2")}>{x.text}</p>}{x.status && <p className="mt-0.5 text-sm text-ink-3">{t(TASK[x.status as keyof typeof TASK] ?? x.status)}</p>}</>;
+          const body = <><p className="flex items-center gap-2 text-sm text-ink-3"><span className="font-semibold text-ink-2">{x.stage ? t(DEAL_STAGES[x.stage].label) : t(k.label)}</span>{x.who && <span className="truncate">{x.who}</span>}<span className="tnum ml-auto shrink-0">{when(x.at)}</span></p>{title && <b className="mt-0.5 block [overflow-wrap:anywhere]">{title}</b>}{x.text && <p className={clsx("mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]", title && "text-ink-2")}>{plain(t, x.text)}</p>}{x.status && <p className="mt-0.5 text-sm text-ink-3">{t(TASK[x.status as keyof typeof TASK] ?? x.status)}</p>}</>;
           const box = clsx("block w-full rounded-lg border px-4 py-3 text-left", x.kind === "in" ? "border-transparent bg-ground-2" : x.stage === "won" ? "border-go/40 bg-go-soft" : x.stage === "lost" ? "border-stop/40 bg-stop-soft" : "border-line bg-ground");
           return (
             <motion.li key={x.id} layout="position" initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={clsx("group relative pl-12 lg:w-1/2 lg:pl-0", left ? "lg:pr-9" : "lg:ml-[50%] lg:!pl-9")}>

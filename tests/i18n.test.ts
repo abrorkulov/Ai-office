@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { EN, UZ } from "@/shared/i18n-dict";
 
 // Не для людей в приложении: журнал сервера, указания и примеры для кода, названия языков.
-const SKIP = /demo\.ts$|i18n-dict|i18n\.tsx$|agent.(tools|prompt|worker)|migrate|rotate-keys|db.client|format\.ts$|crypto\.ts$/;
+const SKIP = /demo\.ts$|i18n-dict|i18n\.tsx$|agent.(tools|prompt|worker)|migrate|rotate-keys|grant-admin|db.client|format\.ts$|crypto\.ts$/;
 const INNER = /^(Карта света устарела:|Нет карты света|пароль12345)$/;
 const numbered = (s: string) => { let i = 0; return s.replace(/«[^»]*»|@[\w.-]+|\d+/g, () => `{${i++}}`); };
 

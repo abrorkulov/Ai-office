@@ -7,6 +7,7 @@ import type { PgTransaction } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import { env } from "../env";
+import { logError } from "../log";
 import * as schema from "./schema";
 
 /**
@@ -43,7 +44,7 @@ async function connectPg(url: string): Promise<Db> {
     application_name: "office",
   });
   // разрыв простаивающего соединения не должен ронять процесс
-  pool.on("error", (e) => console.error("[db] соединение потеряно:", e.message));
+  pool.on("error", (e) => logError("db.idle", e));
   g.__dbClose = () => pool.end();
   return drizzle(pool, { schema });
 }
@@ -82,10 +83,15 @@ async function connectLocal(): Promise<Db> {
   // готовый слепок пустой базы открывается впятеро быстрее, чем новая: это первый вход гостя
   const ready = env().showcase ? await readFile(SNAPSHOT).catch(() => null) : null;
   if (ready) {
-    const client = new PGlite({ loadDataDir: new Blob([ready]) });
-    await client.waitReady;
-    g.__dbClose = () => client.close();
-    return local(client, { schema }) as unknown as Db;
+    try {
+      const client = new PGlite({ loadDataDir: new Blob([ready]) });
+      await client.waitReady;
+      g.__dbClose = () => client.close();
+      return local(client, { schema }) as unknown as Db;
+    } catch (e) {
+      // слепок сделан другой версией PGlite: без него дольше, но офис откроется
+      logError("db.snapshot", e);
+    }
   }
   const client = new PGlite();
   if (env().showcase) await client.exec(IDS);

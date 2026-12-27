@@ -1,5 +1,4 @@
 import type { LiveStatus } from "@/server/modules/staff";
-import { DEAL_STAGES } from "@/shared/catalog";
 import type { Overview, Person } from "../app/data";
 
 export const LIVE: Record<LiveStatus, string> = {
@@ -9,9 +8,8 @@ export const LIVE: Record<LiveStatus, string> = {
 export const DOT: Record<LiveStatus, string> = {
   working: "bg-go", waiting: "bg-sun", idle: "bg-line-2", paused: "bg-line-2", setup: "bg-stop", offline: "bg-line-2", break: "bg-ink-3", focus: "bg-go", meeting: "bg-go",
 };
-export type TaskStatus = "todo" | "running" | "review" | "done" | "cancelled";
+type TaskStatus = "todo" | "running" | "review" | "done" | "cancelled";
 export const TASK: Record<TaskStatus, string> = { todo: "Не начата", running: "В работе", review: "На проверке", done: "Принята", cancelled: "Отменена" };
-export const STAGE = DEAL_STAGES;
 
 /** Чем человек занят сейчас: задача и шаг, на котором он находится. */
 export function jobOf(p: Person, tasks: Overview["tasks"]) {
@@ -21,3 +19,9 @@ export function jobOf(p: Person, tasks: Overview["tasks"]) {
   return { task, step, ready: own.filter((x) => x.status === "review").length };
 }
 export const progress = (plan: { state: string }[], status: string) => (status === "review" || status === "done" ? 1 : plan.length ? plan.filter((s) => s.state === "done").length / plan.length : 0);
+
+/** Причина сбоя хранится с английским началом: ИИ читает её вместе с перепиской. Человеку показываем на его языке. */
+export function plain(t: (s: string, v?: Record<string, string | number>) => string, text: string) {
+  const why = /^It didn’t work: ([\s\S]+)$/.exec(text)?.[1];
+  return why ? t("Не получилось. {why}", { why: t(why) }) : text;
+}

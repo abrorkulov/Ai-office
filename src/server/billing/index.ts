@@ -14,8 +14,8 @@ const { subscriptions, organizations, memberships, users, staff } = schema;
 /** Условие для фоновых задач: у компании открыт офис. */
 export const officeOpen = (orgId: AnyColumn | SQL) =>
   billingEnabled()
-    ? sql`(exists (select 1 from subscriptions paid where paid.org_id = ${orgId} and paid.status in ('active', 'trialing', 'past_due')) or exists (select 1 from organizations trial where trial.id = ${orgId} and trial.demo_expires_at is not null))`
-    : sql`true`;
+    ? sql`exists (select 1 from organizations office where office.id = ${orgId} and office.blocked_at is null and (office.gift or office.demo_expires_at is not null or exists (select 1 from subscriptions paid where paid.org_id = office.id and paid.status in ('active', 'trialing', 'past_due'))))`
+    : sql`exists (select 1 from organizations office where office.id = ${orgId} and office.blocked_at is null)`;
 
 /** Ошибку платёжного сервиса человек видит понятной фразой, подробности остаются в журнале сервера. */
 async function ask<T>(job: Promise<T>): Promise<T> {
@@ -84,15 +84,15 @@ export async function reconcile(now = Date.now()) {
 }
 
 const current = async (orgId: string) => (await (await systemDb()).select().from(subscriptions).where(eq(subscriptions.orgId, orgId)))[0];
-const crew = (orgId: string) => tenant(orgId, async (tx) => (await tx.select({ n: sql<number>`count(*)::int` }).from(staff).where(and(eq(staff.kind, "ai"), isNull(staff.archivedAt))))[0].n);
+export const crew = (orgId: string) => tenant(orgId, async (tx) => (await tx.select({ n: sql<number>`count(*)::int` }).from(staff).where(and(eq(staff.kind, "ai"), isNull(staff.archivedAt))))[0].n);
 /** Меньше этажей, чем нужно нынешним ИИ, взять нельзя. */
-const least = (n: number) => Math.max(1, Math.ceil(n / DESKS));
+export const least = (n: number) => Math.max(1, Math.ceil(n / DESKS));
 
 export async function planOf(a: Auth) {
   const [s, used] = await Promise.all([current(a.orgId), crew(a.orgId)]);
   const [payer] = s?.payerId ? await (await systemDb()).select({ name: users.name }).from(users).where(eq(users.id, s.payerId)) : [];
   return {
-    enabled: billingEnabled(), demo: a.demo, owner: a.role === "owner", open: a.open, floors: a.floors, used, least: least(used),
+    enabled: billingEnabled(), demo: a.demo, gift: a.open && !a.demo && billingEnabled() && !isLive(s?.status), owner: a.role === "owner", open: a.open, floors: a.floors, used, least: least(used),
     plan: s && a.role !== "member" ? { status: s.status, live: isLive(s.status), every: s.every, amount: s.amount, periodEnd: s.periodEnd, ending: s.ending, nextFloors: s.nextFloors, mine: s.payerId === a.userId, payer: payer?.name ?? null } : null,
   };
 }
@@ -115,6 +115,7 @@ async function mine(a: Auth) {
 
 export async function checkout(a: Auth, i: z.infer<typeof checkoutSchema>) {
   real(a); paidOnly();
+  if (a.blocked) throw new HttpError(423, "Компания закрыта. Напишите в поддержку сервиса");
   const s = await current(a.orgId), min = least(await crew(a.orgId));
   if (s && isLive(s.status) && s.payerId === a.userId) throw new HttpError(409, "Тариф уже оплачен");
   if (i.floors < min) throw new HttpError(409, `Для ваших ИИ-сотрудников нужно этажей: ${min}`);
@@ -138,6 +139,7 @@ export async function setFloors(a: Auth, floors: number) {
     await (await systemDb()).update(organizations).set({ floors }).where(eq(organizations.id, a.orgId));
     return log(floors);
   }
+  if (a.open && !isLive((await current(a.orgId))?.status)) throw new HttpError(409, "Число этажей меняет поддержка сервиса: офис открыт без оплаты");
   const s = await mine(a);
   if (!isLive(s.status)) throw new HttpError(409, "Сначала оплатите тариф");
   if (s.status === "past_due") throw new HttpError(409, "Последний платёж не прошёл. Сначала обновите карту");

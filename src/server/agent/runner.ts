@@ -5,7 +5,7 @@ import { schema, systemDb, tenant } from "../db/client";
 import { decryptSecret } from "../security/crypto";
 import { logEvent } from "../modules/events";
 import { logError } from "../log";
-import { anthropicProvider, demoProvider, openAiProvider, ProviderError, type Provider, type ToolOutcome } from "./providers";
+import { anthropicProvider, API, demoProvider, openAiProvider, ProviderError, type Provider, type ToolOutcome } from "./providers";
 import { isExternal, TASK_TOOLS } from "@/shared/catalog";
 import { finishAll } from "../modules/task-core";
 import { afterChildDone, RunLimitError } from "./queue";
@@ -157,7 +157,7 @@ async function loop(orgId: string, runId: string) {
 
   for (;;) {
     if (steps >= (task ? MAX_STEPS.task : MAX_STEPS.talk)) throw new ProviderError("Слишком много шагов. Уточните задачу и запустите снова");
-    const r = await provider.step({ apiKey, baseUrl: conn?.baseUrl ?? null, model: person.model, effort: person.effort, system: snapshot.system, tools: defs, transcript });
+    const r = await provider.step({ apiKey, baseUrl: conn ? conn.baseUrl ?? API[conn.provider] : null, model: person.model, effort: person.effort, system: snapshot.system, tools: defs, transcript });
     steps++;
     tokensIn += r.tokensIn;
     tokensOut += r.tokensOut;

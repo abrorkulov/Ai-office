@@ -25,7 +25,7 @@ export function PlanSteps({ task }: { task: TaskFull }) {
               <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: done ? 1 : here ? 0.5 : 0 }} transition={{ duration: 0.7, delay: i * 0.12, ease: [0.2, 0.75, 0.2, 1] }} className={clsx("absolute inset-0 origin-left", here ? "bg-sun motion-safe:animate-pulse" : "bg-ink")} />
             </span>
             <div className="mt-3 flex items-start gap-3">
-              <span className={clsx("sign tnum text-[clamp(52px,5vw,84px)]", here && "text-sun")}>{i + 1}</span>
+              <span className={clsx("sign tnum text-[clamp(36px,3.2vw,48px)]", here && "text-sun")}>{i + 1}</span>
               {done && <Check aria-label={t("Готово")} size={22} strokeWidth={3} className="mt-1" />}
               {here && <Who p={{ ...task, name: task.staff }} size={40} />}
             </div>

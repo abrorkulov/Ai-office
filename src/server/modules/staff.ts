@@ -67,7 +67,6 @@ export async function listStaff(a: Auth) {
     }));
   });
 }
-export type StaffCard = Awaited<ReturnType<typeof listStaff>>[number];
 
 /** Главная: команда и всё, чем она занята сейчас. Запрашивается часто, поэтому только нужное. */
 export async function overview(a: Auth) {
@@ -136,6 +135,7 @@ export async function hire(a: Auth, i: z.infer<typeof hireSchema>) {
 
 const HUMAN_FIELDS = ["name", "title", "department"];
 export async function updateStaff(a: Auth, id: string, p: z.infer<typeof updateSchema>) {
+  if (!Object.keys(p).length) return;
   return tenant(a.orgId, async (tx) => {
     const [cur] = await tx.select().from(staff).where(and(eq(staff.id, id), isNull(staff.archivedAt))).for("update");
     if (!cur) throw notFound("Сотрудник не найден");

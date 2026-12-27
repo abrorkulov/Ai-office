@@ -245,3 +245,21 @@ it("неполные настройки оплаты не дают сервер�
   expect(() => env()).toThrow(/POLAR_WEBHOOK_SECRET/);
   process.env.POLAR_WEBHOOK_SECRET = SECRET;
 });
+
+describe("решения сервиса", () => {
+  it("открытый без оплаты офис работает, закрытый не работает и не платит", async () => {
+    const c = await company("Подарок");
+    const [{ schema, systemDb }, checkout] = await Promise.all([import("@/server/db/client"), import("@/app/api/billing/checkout/route")]);
+    const set = async (x: { gift?: boolean; blockedAt?: Date | null }) => (await systemDb()).update(schema.organizations).set(x).where(eq(schema.organizations.id, c.auth.orgId));
+    expect(await docs()).toBe(402);
+    await set({ gift: true });
+    expect(await docs()).toBe(200);
+    expect(await plan()).toMatchObject({ gift: true, open: true });
+    expect((await floors(2)).status).toBe(409);
+    await set({ blockedAt: new Date() });
+    expect(await docs()).toBe(423);
+    expect((await call(checkout.POST, { body: { floors: 1, every: "month" } })).status).toBe(423);
+    await set({ blockedAt: null, gift: false });
+    expect(await docs()).toBe(402);
+  });
+});

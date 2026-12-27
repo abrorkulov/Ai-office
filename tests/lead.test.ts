@@ -1,12 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { as, call, company, jar, PASSWORD } from "./helpers";
+import { as, call, company, jar, PASSWORD, plug } from "./helpers";
 import { and, eq, sql } from "drizzle-orm";
 import { closeDb, schema, systemDb, tenant } from "@/server/db/client";
 import { currentAuth } from "@/server/security/session";
 import { anthropicProvider, type StepResult } from "@/server/agent/providers";
 import { drainRuns } from "@/server/agent/worker";
 import * as staffRoute from "@/app/api/staff/route";
-import * as connRoute from "@/app/api/connections/route";
 import * as tasksRoute from "@/app/api/tasks/route";
 import * as taskOne from "@/app/api/tasks/[id]/route";
 import * as joinLink from "@/app/api/org/join-link/route";
@@ -28,7 +27,7 @@ const end = (text: string): StepResult => ({ append: { role: "assistant", conten
 
 async function team() {
   const c = await company();
-  await call(connRoute.POST, { body: { provider: "anthropic", label: "Claude", key: "sk-test-1234567890", model: "claude-opus-5-6" } });
+  await plug();
   const hire = async (template: string, name: string) => (await call(staffRoute.POST, { body: { template, name } })).data.id as string;
   return { c, org: c.auth.orgId, ceo: await hire("ceo", "Максим"), copy: await hire("copy", "Марк"), research: await hire("research", "Алина") };
 }

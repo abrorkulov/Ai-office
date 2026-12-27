@@ -85,6 +85,8 @@ interface Opts<B extends z.ZodType | undefined, A extends boolean> {
   unverified?: boolean;
   /** Доступно и тогда, когда тариф не оплачен: оплатить, забрать данные, удалить компанию, выйти. */
   unpaid?: boolean;
+  /** Только для управляющих сервисом. Остальным отвечаем, что такого адреса нет. */
+  admin?: boolean;
   body?: B;
   /** [запросов, секунд] на пользователя или IP */
   limit?: [number, number];
@@ -116,9 +118,11 @@ export function route<B extends z.ZodType | undefined = undefined, A extends boo
       let auth: Auth | null = null;
       if (opts.auth !== false) {
         auth = await currentAuth();
+        if (opts.admin && !auth?.superadmin) throw notFound("Такой страницы нет");
         if (!auth) throw new HttpError(401, "Нужно войти");
-        if (!auth.verified && !opts.unverified) throw new HttpError(403, "Сначала подтвердите почту");
-        if (!auth.open && !opts.unpaid) throw new HttpError(402, "Офис закрыт: тариф не оплачен");
+        if (auth.blocked && !opts.unpaid && !opts.admin) throw new HttpError(423, "Компания закрыта. Напишите в поддержку сервиса");
+        if (!auth.verified && !opts.unverified && !opts.admin) throw new HttpError(403, "Сначала подтвердите почту");
+        if (!auth.open && !opts.unpaid && !opts.admin) throw new HttpError(402, "Офис закрыт: тариф не оплачен");
         if (opts.roles && !opts.roles.includes(auth.role)) throw new HttpError(403, "Недостаточно прав");
       }
       const [n, sec] = opts.limit ?? (write ? [120, 60] : [600, 60]);

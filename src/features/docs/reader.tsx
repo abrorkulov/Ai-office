@@ -12,12 +12,12 @@ import { when } from "@/shared/format";
 import { useT } from "@/shared/i18n";
 import { Button, Confirm, Empty, Field, IconButton, Input, Loading, Textarea, Toggle } from "@/ui/kit";
 import { Paper } from "@/ui/paper";
-import { useAct, useDoc, useMe, useVersions, type Doc } from "../app/data";
+import { useAct, useBoss, useDoc, useVersions, type Doc } from "../app/data";
 import { useComposer } from "../tasks/composer";
 
 /** Открытый лист. Справа лента версий: любую можно прочитать, сравнить и вернуть. */
 export function Reader({ id, close }: { id: string; close: () => void }) {
-  const t = useT(), q = useDoc(id), old = useVersions(id).data ?? [], compose = useComposer(), me = useMe().data;
+  const t = useT(), q = useDoc(id), old = useVersions(id).data ?? [], compose = useComposer(), boss = useBoss();
   const [edit, setEdit] = useState(false), [ver, setVer] = useState<string | null>(null), [diff, setDiff] = useState(true);
   const del = useAct(() => api.del(`/docs/${id}`), () => close());
   const back = useAct((versionId: string) => api.post(`/docs/${id}/versions`, { versionId }), () => { setVer(null); toast.success(t("Версия возвращена")); });
@@ -28,7 +28,7 @@ export function Reader({ id, close }: { id: string; close: () => void }) {
   }, [close, edit]);
   const d = q.data;
   if (!d) return q.error ? <Empty icon={FileX} title="Документ не открылся" text={q.error.message} action={<Button onClick={close}>{t("К документам")}</Button>} /> : <Loading rows={6} />;
-  const can = me?.role !== "member" || d.mine;
+  const can = boss || d.mine;
   // по порядку от первой к текущей; каждая сравнивается с той, что была до неё
   const all = [...old.map((v) => ({ id: v.id, title: v.title, body: v.body, who: v.authorName, at: v.at })), { id: "now", title: d.title, body: d.body, who: d.editedBy || d.authorName, at: d.updatedAt }];
   const at = Math.max(0, all.findIndex((v) => v.id === (ver ?? "now"))), cur = all[at], prev = all[at - 1];
@@ -49,7 +49,7 @@ export function Reader({ id, close }: { id: string; close: () => void }) {
       <div className="grid flex-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <section className="py-2 sm:px-8 sm:py-4">
           <motion.article key={edit ? "edit" : cur.id} initial={{ opacity: 0, y: 34, rotate: -1.4 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ type: "spring", stiffness: 190, damping: 24 }} className="sheet print mx-auto min-h-[70vh] max-w-[780px] rounded-[3px] px-6 py-9 shadow-[0_2px_2px_#2c080255,0_40px_60px_-20px_#2c0802cc] sm:px-14 sm:py-14">
-            {edit ? <Editor doc={d} boss={me?.role !== "member"} close={() => setEdit(false)} saved={() => setEdit(false)} /> : (
+            {edit ? <Editor doc={d} boss={boss} close={() => setEdit(false)} saved={() => setEdit(false)} /> : (
               <>
                 {d.task && !d.task.accepted && <p className="mb-6 rounded-[1px] bg-[#ffe2b3] px-4 py-2.5 text-sm font-medium">{t("Работа ещё не принята: ИИ не будет ссылаться на этот документ")}</p>}
                 <h1 className="mb-6 text-[64px] !leading-[0.92] [overflow-wrap:anywhere]">{cur.title}</h1>

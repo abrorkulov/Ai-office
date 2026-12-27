@@ -24,7 +24,7 @@ export function HireDialog({ open, onClose }: { open: boolean; onClose: () => vo
     <Modal open={open} onClose={shut} title="Кого нанять?" full>
       <div className="grid flex-1 gap-8 lg:min-h-0 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
         <ul className="flex flex-col justify-between">
-          {TEMPLATES.map((x) => <li key={x.id} className="border-t border-line-2"><button type="button" aria-pressed={x.id === pick} onClick={() => { setPick(x.id); setName(null); }} className={clsx("head w-full py-[0.15em] text-left text-[clamp(30px,min(3vw,5.4dvh),54px)] transition-[opacity,transform] duration-300 ease-out-soft", x.id === pick ? "translate-x-4" : "opacity-55 hover:opacity-100")}>{t(x.title)}</button></li>)}
+          {TEMPLATES.map((x) => <li key={x.id} className="border-t border-line-2"><button type="button" aria-pressed={x.id === pick} onClick={() => { setPick(x.id); setName(null); }} className={clsx("head w-full py-[0.15em] text-left text-[clamp(26px,min(2.3vw,4.4dvh),38px)] transition-[opacity,transform] duration-300 ease-out-soft", x.id === pick ? "translate-x-4" : "opacity-55 hover:opacity-100")}>{t(x.title)}</button></li>)}
         </ul>
         <form className="relative isolate flex min-h-[460px] flex-col justify-end overflow-hidden" onSubmit={(e) => { e.preventDefault(); hire.mutate(); }}>
           <AnimatePresence initial={false}><motion.div key={role.id} initial={{ clipPath: "inset(0 0 0 100%)" }} animate={{ clipPath: "inset(0 0 0 0%)" }} exit={{ opacity: 0.99 }} transition={{ duration: 0.55, ease: [0.7, 0, 0.15, 1] }} className="absolute inset-0 -z-10"><Still avatar={role.avatar} className="size-full object-[70%_30%]" /></motion.div></AnimatePresence>

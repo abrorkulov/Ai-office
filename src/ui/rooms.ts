@@ -17,5 +17,6 @@ export const ROOMS = [
 ] as const;
 export type RoomId = (typeof ROOMS)[number]["id"];
 
-export const roomOf = (path: string): RoomId => ROOMS.find((r) => r.id !== "office" && (path === r.href || path.startsWith(`${r.href}/`)))?.id ?? "office";
-export const roomIndex = (id: RoomId) => ROOMS.findIndex((r) => r.id === id);
+/** Управление сервисом живёт в той же графитовой комнате, что и настройки. */
+export const ADMIN = "/admin-shtat";
+export const roomOf = (path: string): RoomId => (path.startsWith(ADMIN) ? "settings" : ROOMS.find((r) => r.id !== "office" && (path === r.href || path.startsWith(`${r.href}/`)))?.id ?? "office");

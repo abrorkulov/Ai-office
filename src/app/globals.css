@@ -68,8 +68,8 @@
   --color-go-soft: color-mix(in oklab, var(--color-go) 20%, var(--niche));
   --color-stop-soft: color-mix(in oklab, var(--color-stop) 20%, var(--niche));
 }
-[data-room="docs"] { --glow: 0.1; --color-stop: #ffdccf; --color-sun: #ffdb9b; --color-go: #c9f2d4; --color-ink-2: color-mix(in oklab, var(--sign) 94%, var(--wall)); }
-:is([data-room="messages"], [data-room="clients"], [data-room="deals"], [data-room="settings"]) {
+:root:not(:has([data-app])) [data-room="docs"] { --glow: 0.1; --color-stop: #ffdccf; --color-sun: #ffdb9b; --color-go: #c9f2d4; --color-ink-2: color-mix(in oklab, var(--sign) 94%, var(--wall)); }
+:root:not(:has([data-app])) :is([data-room="messages"], [data-room="clients"], [data-room="deals"], [data-room="settings"]) {
   color-scheme: light;
   --glow: 0.62;
   --shade: 0.1;
@@ -79,7 +79,21 @@
   --color-go: #0d4a30;
   --color-stop: #8a1c0b;
 }
-[data-room="deals"] { --color-sun: #5c2900; --color-go: #093d27; --color-stop: #6b1003; }
+:root:not(:has([data-app])) [data-room="deals"] { --color-sun: #5c2900; --color-go: #093d27; --color-stop: #6b1003; }
+
+/*
+ * Внутри офиса работают весь день, поэтому стены там вечерние: у каждой комнаты свой оттенок,
+ * а светлота и надписи одинаковые. Яркие стены остаются на лендинге и у входа.
+ */
+:root:has([data-app]) [data-room] { --sign: #f4ece0; --quiet: 74%; --lift: initial; --glow: 0.07; --shade: 0.12; }
+:root:has([data-app]) [data-room="tasks"] { --wall: #14231c; --niche: #1c3027; }
+:root:has([data-app]) [data-room="team"] { --wall: #271420; --niche: #351d2c; }
+:root:has([data-app]) [data-room="docs"] { --wall: #2e1610; --niche: #3d2018; }
+:root:has([data-app]) [data-room="summary"] { --wall: #141c38; --niche: #1d274a; }
+:root:has([data-app]) [data-room="messages"] { --wall: #12262a; --niche: #1a3439; }
+:root:has([data-app]) [data-room="clients"] { --wall: #2c171a; --niche: #3b2125; }
+:root:has([data-app]) [data-room="deals"] { --wall: #2b1d0c; --niche: #3a2913; }
+:root:has([data-app]) [data-room="settings"] { --wall: #1c1c1e; --niche: #28282b; }
 
 @layer base {
   * { border-color: var(--color-line); }
@@ -105,15 +119,13 @@
 @utility tnum { font-variant-numeric: tabular-nums; }
 
 @keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
-/* Дверь: из своего окна на фасаде стена раскрывается вправо, затем во весь рост */
-@keyframes door { 0% { clip-path: inset(var(--t) 100% var(--b) 0); } 42% { clip-path: inset(var(--t) 0 var(--b) 0); } 100% { clip-path: inset(0); } }
+@keyframes slide-in { from { transform: translateX(-100%); } }
 @keyframes swing { from { transform: rotateY(0); } }
 @keyframes light { from { opacity: 0; transform: scaleY(0.2); } }
 @keyframes unfold { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes letter { from { transform: translateY(105%); } }
 @keyframes shimmer { 50% { opacity: 0.5; } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(24px) scale(0.985); } }
-@keyframes slide-in { from { transform: translateX(-100%); } }
 @keyframes flow { from { stroke-dashoffset: 59; } to { stroke-dashoffset: 0; } }
 @keyframes grow { from { transform: scaleX(0); } }
 @keyframes rise { from { transform: scaleY(0); } }

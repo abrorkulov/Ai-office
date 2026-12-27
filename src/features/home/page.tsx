@@ -9,7 +9,7 @@ import { api } from "@/shared/api";
 import { useT } from "@/shared/i18n";
 import { Button, buttonClass, IconButton, Ready } from "@/ui/kit";
 import { Who } from "@/ui/person";
-import { useAct, useApprovals, useConnections, useMe, useOverview, type Overview, type Person } from "../app/data";
+import { useAct, useApprovals, useBoss, useConnections, useMe, useOverview, type Overview, type Person } from "../app/data";
 import { FloorsDialog } from "../billing/floors";
 import { floorsOf, type Floor } from "../office/crew";
 import { LiveOffice } from "../office/live";
@@ -28,7 +28,7 @@ export function HomePage() {
 
 /** Главная: сам офис. Панели лежат поверх и показывают то же, что видно в зале. */
 function Office({ d }: { d: Overview }) {
-  const t = useT(), me = useMe().data, boss = !!me && me.role !== "member";
+  const t = useT(), me = useMe().data, boss = useBoss();
   const [floorId, setFloor] = useState("ai1"), [pick, setPick] = useState<string | null>(null), [big, setBig] = useState(false);
   const [hire, setHire] = useState(false);
   const floors = useMemo(() => floorsOf(d.staff, me?.floors), [d.staff, me?.floors]);
@@ -74,7 +74,7 @@ function Office({ d }: { d: Overview }) {
       <aside className="relative z-10 flex min-h-0 flex-col gap-3 p-3 lg:absolute lg:bottom-4 lg:right-4 lg:top-4 lg:w-[360px] lg:p-0">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={person?.id ?? "all"} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.22, ease: [0.2, 0.75, 0.2, 1] }} className="flex min-h-0 flex-col gap-3 lg:max-h-full">
-            {person ? <Close p={person} d={d} big={big} setBig={setBig} close={() => show(null)} /> : <>{boss && !me.demo && <FirstSteps d={d} hire={() => setHire(true)} />}{(d.started || !boss) && <Live d={d} pick={show} />}</>}
+            {person ? <Close p={person} d={d} big={big} setBig={setBig} close={() => show(null)} /> : <>{boss && !me?.demo && <FirstSteps d={d} hire={() => setHire(true)} />}{(d.started || !boss) && <Live d={d} pick={show} />}</>}
           </motion.div>
         </AnimatePresence>
       </aside>
@@ -138,7 +138,7 @@ function FirstSteps({ d, hire }: { d: Overview; hire: () => void }) {
   if (!models) return null;
   const ai = d.staff.some((p) => p.kind === "ai"), people = d.staff.filter((p) => p.kind === "human").length > 1;
   const steps = [
-    { done: models.length > 0, name: "Подключить модель", why: "Свой ключ Claude, OpenAI или другого сервиса", href: "/app/settings?s=models" },
+    { done: models.length > 0, name: "Подключить модель", why: "Свой ключ Claude, OpenAI, Gemini или другого сервиса", href: "/app/settings?s=models" },
     { done: ai, name: "Нанять сотрудника", why: "Выберите роль, она уже умеет своё дело", act: hire },
     { done: d.started, name: "Дать первую задачу", why: "Одной фразой, план ИИ составит сам", act: () => compose() },
     { done: people, name: "Позвать коллегу", why: "По желанию", href: "/app/settings?s=people" },

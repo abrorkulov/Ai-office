@@ -95,7 +95,16 @@ export const anthropicProvider: Provider = {
   },
 };
 
-// ───────────── OpenAI и совместимые ─────────────
+// ───────────── OpenAI, Gemini и совместимые ─────────────
+/** Адреса известных сервисов. У «совместимого» адрес свой и хранится в подключении. */
+export const API: Record<"anthropic" | "openai" | "gemini" | "compatible", string | null> = {
+  anthropic: null,
+  openai: "https://api.openai.com/v1",
+  gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+  compatible: null,
+};
+/** Подпись хода мысли Gemini: без неё следующий запрос отклоняется, поэтому возвращаем её нетронутой. */
+const extra = z.record(z.string(), z.unknown()).optional().catch(undefined);
 const chatResponse = z.object({
   choices: z
     .array(
@@ -104,7 +113,9 @@ const chatResponse = z.object({
         message: z.object({
           content: z.string().nullish(),
           refusal: z.string().nullish(),
-          tool_calls: z.array(z.object({ id: z.string().min(1).max(200), function: z.object({ name: z.string(), arguments: z.string() }) })).nullish(),
+          extra_content: extra,
+          // у Gemini номер вызова бывает пустым: тогда даём свой
+          tool_calls: z.array(z.object({ id: z.string().max(200).nullish().transform((x) => x || `call_${crypto.randomUUID()}`), function: z.object({ name: z.string(), arguments: z.string() }), extra_content: extra })).nullish(),
         }),
       }),
     )
@@ -125,7 +136,7 @@ export const openAiProvider: Provider = {
   start: (prompt) => [{ role: "user", content: prompt }],
   results: (list) => list.map((r) => ({ role: "tool", tool_call_id: r.id, content: r.isError ? `Error: ${r.content}` : r.content })),
   async step(r) {
-    const base = (r.baseUrl ?? "https://api.openai.com/v1").replace(/\/+$/, "");
+    const base = (r.baseUrl ?? API.openai!).replace(/\/+$/, "");
     const res = await safeFetch(`${base}/chat/completions`, {
       method: "POST",
       httpsOnly: true,
@@ -135,16 +146,19 @@ export const openAiProvider: Provider = {
       headers: { authorization: `Bearer ${r.apiKey}`, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
         model: r.model,
+        ...(base === API.gemini ? { reasoning_effort: r.effort } : {}),
         messages: [{ role: "system", content: r.system }, ...r.transcript],
         ...(r.tools.length ? { tools: r.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema } })) } : {}),
       }),
     }).catch((e: unknown) => {
       throw e instanceof BlockedUrlError ? new ProviderError(e.message) : new ProviderError("Нет связи с провайдером", 0);
     });
-    if (res.status === 401 || res.status === 403) throw new ProviderError("Провайдер не принял API-ключ");
+    // Gemini на чужой ключ отвечает 400, а не 401
+    if (res.status === 401 || res.status === 403 || (res.status === 400 && /valid api key|api key not valid|API_KEY_INVALID/i.test(res.body))) throw new ProviderError("Провайдер не принял API-ключ");
     if (res.status === 404) throw new ProviderError("Модель или адрес API не найдены");
     // у OpenAI пустой счёт — тоже 429, но ждать здесь бесполезно
     if (res.status === 429) throw res.body.includes("insufficient_quota") ? new ProviderError("На счёте у провайдера закончились деньги") : new ProviderError("Исчерпан лимит запросов у провайдера", retryAfter(res.headers["retry-after"]));
+    if (res.status === 400) throw new ProviderError("Провайдер отклонил запрос. Проверьте модель и баланс");
     if (res.status !== 200 || res.truncated) throw new ProviderError(`Провайдер ответил ошибкой ${res.status}`, res.status >= 500 ? retryAfter(res.headers["retry-after"]) : undefined);
     let parsed: z.infer<typeof chatResponse>;
     try {
@@ -155,7 +169,7 @@ export const openAiProvider: Provider = {
     const { message, finish_reason } = parsed.choices[0];
     const calls = (message.tool_calls ?? []).map((c) => ({ id: c.id, name: c.function.name, input: parseArgs(c.function.arguments) }));
     return {
-      append: { role: "assistant", content: message.content ?? null, ...(message.tool_calls?.length ? { tool_calls: message.tool_calls.map((c) => ({ ...c, type: "function" })) } : {}) },
+      append: { role: "assistant", content: message.content ?? null, ...(message.extra_content ? { extra_content: message.extra_content } : {}), ...(message.tool_calls?.length ? { tool_calls: message.tool_calls.map((c) => ({ ...c, type: "function" })) } : {}) },
       text: (message.content ?? "").trim(),
       calls,
       stop: message.refusal || finish_reason === "content_filter" ? "refusal" : finish_reason === "length" ? "length" : calls.length ? "tool" : "end",

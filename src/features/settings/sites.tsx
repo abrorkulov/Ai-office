@@ -7,10 +7,10 @@ import { api } from "@/shared/api";
 import { ago, clock, minutes } from "@/shared/format";
 import { useT } from "@/shared/i18n";
 import { Button, Confirm, Empty, Field, IconButton, Input, Modal, Ready, Select } from "@/ui/kit";
-import { useAct, useMe, useMonitors, useOverview } from "../app/data";
+import { useAct, useBoss, useMonitors, useOverview } from "../app/data";
 
 export function Sites() {
-  const t = useT(), q = useMonitors(), boss = useMe().data?.role !== "member";
+  const t = useT(), q = useMonitors(), boss = useBoss();
   const staff = (useOverview().data?.staff ?? []).filter((c) => c.kind === "ai");
   const [add, setAdd] = useState(false), [v, set] = useState({ name: "", url: "https://", everyMin: 5, staffId: "" });
   const watcher = staff.find((c) => c.avatar === "monitor") ?? staff[0];
